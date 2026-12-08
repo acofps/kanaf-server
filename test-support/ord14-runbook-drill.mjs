@@ -1,8 +1,9 @@
 /* ============================================================
    تجربة أوامر الكرّاس حرفياً — KANAF-ORD-0014 §4.3
-     node test-support/ord14-runbook-drill.mjs <main worktree> <prep worktree>
+     KANAF_RUNBOOK_0013=<مسار الكرّاس> node test-support/ord14-runbook-drill.mjs <main worktree> <prep worktree>
 
-   كل أمر في docs/ord-0014/RELEASE_RUNBOOK_0013.md يُقرأ من الكرّاس نفسه (كتل ```bash)، ويُنفَّذ
+   الكرّاس RELEASE_RUNBOOK_0013.md وثيقة تشغيلية خرجت من المستودع العام (KANAF-ORD-0026 A-2)؛ نسخته عند
+   المالك، ومساره يُعطى بـKANAF_RUNBOOK_0013. كل أمر فيه يُقرأ من الكرّاس نفسه (كتل ```bash)، ويُنفَّذ
    كما هو في صدفة bash بمتغيّرات «Render Shell» (SETUP_TOKEN، DATABASE_URL، DB_SSL، EMAIL_FROM)،
    مع استبدال عنوان الإنتاج بخادم محلي فقط. ويُتحقَّق من أن كل أمر سطر واحد بلا heredoc.
    المراحل كما في الكرّاس: main على حالة الإنتاج ← نشر فرع التحضير ← الترحيل ← نشر المرشّح ← التراجع.
@@ -27,7 +28,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PROD = "https://kanaf-server.onrender.com";
 
 /* ---------- الأوامر من الكرّاس نفسه ---------- */
-const RUNBOOK = fs.readFileSync(path.join(ROOT, "docs/ord-0014/RELEASE_RUNBOOK_0013.md"), "utf8");
+const RUNBOOK_PATH = process.env.KANAF_RUNBOOK_0013;
+if (!RUNBOOK_PATH || !fs.existsSync(RUNBOOK_PATH)) { console.error("KANAF_RUNBOOK_0013 لا يشير إلى ملف: الكرّاس خارج المستودع منذ KANAF-ORD-0026 A-2 — أعطِ مسار نسختك الخاصة"); process.exit(2); }
+const RUNBOOK = fs.readFileSync(path.resolve(RUNBOOK_PATH), "utf8");
 const blocks = [...RUNBOOK.matchAll(/```bash\n([\s\S]*?)```/g)].map((m) => m[1].replace(/\n\s*$/, "").trim());
 const multi = blocks.filter((b) => b.split("\n").length !== 1 || /<<\s*['"]?\w+/.test(b));
 ok(`R0 كل أوامر الكرّاس (${blocks.length}) سطر واحد بلا heredoc`, blocks.length >= 8 && multi.length === 0, multi.join(" ‖ "));
