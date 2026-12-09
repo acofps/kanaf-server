@@ -23,7 +23,8 @@ async function getActivePlan(planKey) {
   return rows[0] || null;
 }
 
-const BASE_URL = process.env.APP_BASE_URL || "http://localhost:5173";
+// بلا شرطة مائلة في آخره: العنوان يُبنى أدناه بـ"/" فلا يخرج "//".
+const BASE_URL = (process.env.APP_BASE_URL || "http://localhost:5173").replace(/\/+$/, "");
 
 /* KANAF-ORD-0015 §2.2: ما يراه العضو حين تتعذّر صفحة الدفع — رمز للتطبيق ونصّ عربي يقول ما حدث وما يفعله.
    ولا خصم في أيّ منها: الصفحة لم تُفتح أصلاً. */
@@ -132,9 +133,17 @@ paymentsRouter.post("/create-invoice", requireVerifiedUser, async (req, res) => 
         amountSar: Number(plan.price_sar),
         currency: settings.currency,
         description: `اشتراك تنفس+ — ${plan.name}`,
-        callbackUrl: `${process.env.SERVER_BASE_URL || "http://localhost:3001"}/api/payments/webhook`,
-        successUrl: `${BASE_URL}/subscription/success?invoice=${invoiceId}`,
-        backUrl: `${BASE_URL}/subscription/canceled`,
+        /* KANAF-ORD-0033 §1 — العودة من صفحة الدفع إلى ما يخدمه التطبيق فعلاً.
+           التطبيق لا يوجّه بالمسارات: يُخدم من الجذر وحده، ويقرأ window.location.search هناك
+           (invoice أو status=paid أو id) فيعيد سؤال الاشتراك بعد ثوانٍ لأن الإشعار قد يتأخر.
+           /subscription/success و/subscription/canceled لم يكونا ملفاً ولا مساراً مخدوماً.
+           • successUrl: الجذر مع ?invoice= — المعامل الذي يقرؤه التطبيق. راحة عرض فقط، لا تفعيل.
+           • backUrl: الجذر بلا معاملات — لا تعامل خاص بالإلغاء في التطبيق.
+           • callbackUrl: لا يُرسل. ميسر يرسل إليه POST بكائن الفاتورة حين تُدفع (إشعار لا توجيه)،
+             وبلا secret_token، فكان يصل مسار الإشعار فيُرفض «توقيعاً غير صالح» ويخفي الرفض الحقيقي.
+             الإشعار المسجَّل لدى ميسر (payments/register_webhook.js) هو مصدر التفعيل الوحيد. */
+        successUrl: `${BASE_URL}/?invoice=${invoiceId}`,
+        backUrl: `${BASE_URL}/`,
         // شبكة أمان لمطابقة الحدث بفاتورتنا حتى لو غاب invoice_id عن
         // حمولة حدث ما — وقد حدث ذلك فعلاً مع أحداث الاسترداد.
         metadata: { kanaf_invoice_id: invoiceId, kanaf_user_id: userId, kanaf_plan: planId },
