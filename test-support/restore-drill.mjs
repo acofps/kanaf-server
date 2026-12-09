@@ -46,7 +46,7 @@ const t0 = Date.now();
 execFileSync(`${BIN}/pg_dump`, ["--format=custom", "--file", dumpFile, "--dbname", su(SRC)]);
 const dumpMs = Date.now() - t0;
 await q("postgres", `DROP DATABASE IF EXISTS ${DST} WITH (FORCE)`);
-await q("postgres", `CREATE DATABASE ${DST} TEMPLATE template0`);
+await q("postgres", `CREATE DATABASE ${DST} TEMPLATE template0 ENCODING 'UTF8' LOCALE 'C.UTF-8'`);
 const t1 = Date.now();
 let restoreErr = null;
 try { execFileSync(`${BIN}/pg_restore`, ["--exit-on-error", "--dbname", su(DST), dumpFile], { stdio: ["ignore", "pipe", "pipe"] }); }

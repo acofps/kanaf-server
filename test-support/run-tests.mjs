@@ -63,7 +63,7 @@ for (const file of files) {
   const slug = "kanaf_t_" + file.replace(/^test-/, "").replace(/\.mjs$/, "").replace(/[^a-z0-9]/gi, "_").toLowerCase();
   const template = TEMPLATE_FOR[file] || "kanaf_tpl_migrated";
   await suQuery("postgres", `DROP DATABASE IF EXISTS ${slug} WITH (FORCE)`);
-  await suQuery("postgres", `CREATE DATABASE ${slug} TEMPLATE ${template}`);
+  await suQuery("postgres", `CREATE DATABASE ${slug} TEMPLATE ${template} ENCODING 'UTF8'`);
   await suQuery(slug, `UPDATE kanaf_test_env_marker SET purpose = $1`, [path.basename(file)]);
 
   const env = {
