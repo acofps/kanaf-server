@@ -1,0 +1,4 @@
+# KANAF-ORD-0030 item 5: this host serves the API and the admin panel only.
+# The public site is tanfs.net. Nothing here is meant to be indexed.
+User-agent: *
+Disallow: /
