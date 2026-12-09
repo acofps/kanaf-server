@@ -43,13 +43,25 @@ async function fingerprint() {
 }
 
 await suq("postgres", `DROP DATABASE IF EXISTS ${CANARY} WITH (FORCE)`);
-await suq("postgres", `CREATE DATABASE ${CANARY} TEMPLATE kanaf_tpl_migrated`);
+await suq("postgres", `CREATE DATABASE ${CANARY} TEMPLATE kanaf_tpl_migrated ENCODING 'UTF8'`);
 await suq(CANARY, `UPDATE kanaf_test_env_marker SET purpose = 'guard-canary'`);
 await suq(CANARY, `INSERT INTO users (name, email, password_hash, email_verified_at) VALUES
   ('مستخدم كناري ١','canary1@canary.invalid','x', now()), ('مستخدم كناري ٢','canary2@canary.invalid','x', now())`);
 await suq(CANARY, `INSERT INTO tax_settings (singleton, legal_name, vat_number) VALUES (true, 'اسم كناري', '399999999900003')
   ON CONFLICT (singleton) DO UPDATE SET legal_name = 'اسم كناري'`);
 await suq(CANARY, `SELECT nextval('kanaf_invoice_number_seq')`);
+
+/* KANAF-ORD-0030 §1: قاعدة SQL_ASCII عمداً، بعلامة صحيحة ودور صحيح — كل شيء سليم إلا الترميز.
+   template0 وحده يقبل ترميزاً صريحاً غير ترميز القوالب. تُحذف في آخر الملف. */
+const SQLASCII = "kanaf_t_guard_sqlascii";
+await suq("postgres", `DROP DATABASE IF EXISTS ${SQLASCII} WITH (FORCE)`);
+await suq("postgres", `CREATE DATABASE ${SQLASCII} TEMPLATE template0 ENCODING 'SQL_ASCII' LOCALE 'C'`);
+await suq("postgres", `GRANT CONNECT ON DATABASE ${SQLASCII} TO ${cfg.runtimeRole}`);
+await suq(SQLASCII, `CREATE TABLE kanaf_test_env_marker (nonce TEXT NOT NULL, purpose TEXT, created_at TIMESTAMPTZ NOT NULL DEFAULT now());
+  GRANT SELECT ON kanaf_test_env_marker TO ${cfg.runtimeRole}`);
+await suq(SQLASCII, `INSERT INTO kanaf_test_env_marker (nonce, purpose) VALUES ($1, $2)`, [cfg.marker, VICTIM]);
+const sqlAsciiEnc = (await suq(SQLASCII, `SELECT current_setting('server_encoding') AS e`)).rows[0].e;
+console.log(`(قاعدة التجربة ${SQLASCII}: server_encoding=${sqlAsciiEnc})`);
 
 const base = { PATH: process.env.PATH, HOME: process.env.HOME, LANG: "C.UTF-8",
   USER_JWT_SECRET: crypto.randomBytes(32).toString("hex"), ADMIN_JWT_SECRET: crypto.randomBytes(32).toString("hex") };
@@ -70,6 +82,8 @@ const CASES = [
   ["N3d SUPERUSER_URL العنقودي (قاعدة postgres بلا علامة) مصدَّر أثناء الاختبار — يُرفض والسبب يسمّيه", { TEST_DATABASE_URL: url(CANARY), KANAF_TEST_MARKER: cfg.marker, SUPERUSER_URL: url("postgres", { su: true }) }, "SUPERUSER_URL يشير إلى قاعدة «postgres» بلا علامة اختبار"],
   ["N4 الهدف سليم لكنه ليس قاعدة مخصّصة لهذا الملف (purpose مختلف)", { TEST_DATABASE_URL: url(CANARY), KANAF_TEST_MARKER: cfg.marker }],
   ["N5 مفتاح دفع حي", { TEST_DATABASE_URL: url(CANARY), KANAF_TEST_MARKER: cfg.marker, PAYMENT_SECRET_KEY: "sk_live_fake" }],
+  ["N6 قاعدة بترميز SQL_ASCII (علامة ودور وpurpose صحيحة) — يُرفض والسبب يسمّي الترميز (KANAF-ORD-0030 §1)",
+    { TEST_DATABASE_URL: url(SQLASCII), KANAF_TEST_MARKER: cfg.marker }, "لا UTF8"],
 ];
 
 const before = await fingerprint();
@@ -89,9 +103,10 @@ await suq(CANARY, `UPDATE kanaf_test_env_marker SET purpose = 'guard-probe-only.
 const probeOnly = path.join(ROOT, "test-support", ".local", "guard-probe-only.mjs");
 fs.writeFileSync(probeOnly, `import "../guard.mjs";\nconsole.log("GUARD_ALLOWED " + process.env.DATABASE_URL.includes("${CANARY}"));\n`);
 const pos = spawnSync(process.execPath, [probeOnly], { cwd: ROOT, env: { ...base, TEST_DATABASE_URL: url(CANARY), KANAF_TEST_MARKER: cfg.marker }, encoding: "utf8" });
-const posOk = pos.status === 0 && /GUARD_ALLOWED true/.test(pos.stdout);
-results.push({ label: "P1 الهدف المعزول ذو العلامة والدور الصحيحين مسموح", ok: posOk, exit: pos.status });
-console.log(`${posOk ? "PASS" : "FAIL"}  P1 الهدف المعزول ذو العلامة والدور الصحيحين مسموح (exit=${pos.status})`);
+const canaryEnc = (await suq(CANARY, `SELECT current_setting('server_encoding') AS e`)).rows[0].e;
+const posOk = pos.status === 0 && /GUARD_ALLOWED true/.test(pos.stdout) && canaryEnc === "UTF8";
+results.push({ label: "P1 الهدف المعزول ذو العلامة والدور الصحيحين وترميز UTF8 مسموح", ok: posOk, exit: pos.status, encoding: canaryEnc });
+console.log(`${posOk ? "PASS" : "FAIL"}  P1 الهدف المعزول ذو العلامة والدور الصحيحين وترميز UTF8 مسموح (exit=${pos.status} server_encoding=${canaryEnc})`);
 
 /* الشبكة: اتصال خارجي من داخل عملية محروسة يُرفض */
 const netProbe = path.join(ROOT, "test-support", ".local", "guard-net-probe.mjs");
@@ -102,6 +117,7 @@ results.push({ label: "P2 اتصال شبكي خارجي من عملية محر�
 console.log(`${npOk ? "PASS" : "FAIL"}  P2 اتصال شبكي خارجي من عملية محروسة يُرفض (${np.stdout.trim()})`);
 
 await suq("postgres", `DROP DATABASE IF EXISTS ${CANARY} WITH (FORCE)`);
+await suq("postgres", `DROP DATABASE IF EXISTS ${SQLASCII} WITH (FORCE)`);
 fs.mkdirSync(path.join(HERE, ".local", "logs"), { recursive: true });
 fs.writeFileSync(path.join(HERE, ".local", "logs", "guard-negative.json"), JSON.stringify({ at: new Date().toISOString(), victim: VICTIM, results }, null, 2));
 const failed = results.filter((r) => !r.ok).length;

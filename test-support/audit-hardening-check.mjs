@@ -23,7 +23,7 @@ const R = []; const ok = (l, c, x = "") => { R.push([l, !!c]); console.log(`${c 
 async function denied(sql) { try { await q(DB, false, sql); return "allowed"; } catch (e) { return /permission denied|must be owner|must be member/.test(e.message) ? "denied" : e.message; } }
 
 await q("postgres", true, `DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`);
-await q("postgres", true, `CREATE DATABASE ${DB} TEMPLATE kanaf_tpl_migrated`);
+await q("postgres", true, `CREATE DATABASE ${DB} TEMPLATE kanaf_tpl_migrated ENCODING 'UTF8'`);
 const { rows: [adm] } = await q(DB, true, `INSERT INTO admin_users (name,email,password_hash,role) VALUES ('م','o@h.test','x','owner') RETURNING id`);
 const { rows: [usr] } = await q(DB, true, `INSERT INTO users (name,email,password_hash) VALUES ('م','u@h.test','x') RETURNING id`);
 await q(DB, true, `INSERT INTO admin_action_log (admin_user_id, action, entity_type, entity_id, reason) VALUES ($1,'seed','user',$2,'seed')`, [adm.id, usr.id]).catch(async () =>

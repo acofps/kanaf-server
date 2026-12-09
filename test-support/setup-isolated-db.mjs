@@ -67,7 +67,12 @@ for (const t of [...TEMPLATES].reverse()) {
   await admin.query(`UPDATE pg_database SET datistemplate = false WHERE datname = $1`, [t]).catch(() => {});
   await admin.query(`DROP DATABASE IF EXISTS ${t} WITH (FORCE)`);
 }
-await admin.query(`CREATE DATABASE kanaf_tpl_schema`);
+/* KANAF-ORD-0030 §1: ترميز صريح. CREATE DATABASE بلا TEMPLATE ينسخ template1 ويرث ترميزه، وفي
+   عنقود أُنشئ بمحلّ C يكون SQL_ASCII ولو طُلب UTF8 في مكان آخر. template0 وحده يقبل ترميزاً
+   ومحلّاً غير ترميز العنقود. والقالب الثاني ينسخ الأول، فيرث UTF8 منه (مع ENCODING صريح يفشل
+   إن لم يكن). محلّ C.UTF-8: ترتيب نقاط الرموز (كـC) وتصنيف أحرف يونيكود صحيح. */
+export const TEST_DB_ENCODING = "UTF8";
+await admin.query(`CREATE DATABASE kanaf_tpl_schema TEMPLATE template0 ENCODING '${TEST_DB_ENCODING}' LOCALE 'C.UTF-8'`);
 
 /* ---- المخطط الأصلي بالمستخدم الفائق ---- */
 const sdb = await connect("kanaf_tpl_schema");
@@ -97,7 +102,7 @@ const { rows: owners } = await sdb.query(`SELECT count(*)::int n FROM pg_tables 
 await sdb.end();
 
 /* ---- الترحيلات بدور التشغيل ---- */
-await admin.query(`CREATE DATABASE kanaf_tpl_migrated TEMPLATE kanaf_tpl_schema`);
+await admin.query(`CREATE DATABASE kanaf_tpl_migrated TEMPLATE kanaf_tpl_schema ENCODING '${TEST_DB_ENCODING}'`);
 await admin.query(`GRANT CONNECT ON DATABASE kanaf_tpl_migrated TO ${RUNTIME_ROLE}`);
 const mdb = await connect("kanaf_tpl_migrated");
 await mdb.query(`UPDATE kanaf_test_env_marker SET purpose = 'template:migrated'`);
@@ -127,7 +132,10 @@ const { rows: tbl } = await m2.query(`SELECT tableowner, count(*)::int n FROM pg
 const { rows: seqs } = await m2.query(`SELECT sequenceowner, string_agg(sequencename, ',' ORDER BY sequencename) s FROM pg_sequences WHERE schemaname='public' GROUP BY 1`);
 const { rows: applied } = await m2.query(`SELECT filename FROM schema_migrations ORDER BY applied_at, filename`);
 await m2.end();
+const { rows: enc } = await admin.query(`SELECT datname, pg_encoding_to_char(encoding) AS encoding FROM pg_database WHERE datname = ANY($1) ORDER BY datname`, [TEMPLATES]);
 await admin.end();
+const badEnc = enc.filter((r) => r.encoding !== TEST_DB_ENCODING);
+if (enc.length !== TEMPLATES.length || badEnc.length) fail(`ترميز القوالب ليس ${TEST_DB_ENCODING}: ${JSON.stringify(enc)}`);
 
-console.log(JSON.stringify({ ownership: OWNERSHIP, originalTablesOwnedBySuperuser: owners[0].n, tablesByOwner: tbl, sequencesByOwner: seqs,
+console.log(JSON.stringify({ encoding: enc, ownership: OWNERSHIP, originalTablesOwnedBySuperuser: owners[0].n, tablesByOwner: tbl, sequencesByOwner: seqs,
   appliedOrder: applied.map((r) => r.filename), envFile }, null, 2));
