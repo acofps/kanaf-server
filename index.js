@@ -42,6 +42,7 @@ import { adminAccountsRouter } from "./admin/accounts.js";
 import { adminExportsRouter } from "./admin/exports.js";
 import { adminSettingsRouter, getAppSettings } from "./admin/settings.js";
 import { publicSiteFrontRouter, adminSiteFrontRouter } from "./admin/site-front.js";
+import { createAdminOriginGuard } from "./admin/origin-guard.js";
 import { sweepMiddleware } from "./notifications/scheduler.js";
 import { requireVerifiedUser } from "./auth/middleware.js";
 import { userAccountRouter } from "./userdata/account.js";
@@ -139,6 +140,12 @@ app.use(
        وحدهما، بلا credentials) في admin/site-front.js. فيتنحّى هذا عنهما تماماً، وإلا
        عكس هنا كل أصل في ALLOWED_ORIGINS ومعه credentials. */
     if (req.path.startsWith("/api/public/")) return cb(null, { origin: false });
+    /* KANAF-ORD-0026 أ-1: مسارات /admin خارج CORS بـcredentials. اللوحة تُخدَم من أصل الخادم
+       نفسه وتنادي "/admin" نسبياً (admin-src/src/api.js: BASE = "/admin" على window.location.origin)،
+       والطلب من الأصل نفسه لا يحتاج ترويسات CORS أصلاً. ولا عميل آخر ينادي /admin من أصل آخر.
+       فعكسُ ALLOWED_ORIGINS هنا مع credentials لا يخدم أحداً، ويسمح لنصّ على app.tanfs.net — وهو
+       الموقع نفسه بعد النقل، فكوكي Strict يُرسَل — أن **يقرأ** ردود /admin بكوكي مدير مسجّل. */
+    if (req.path === "/admin" || req.path.startsWith("/admin/")) return cb(null, { origin: false });
     const origin = req.headers.origin;
     const selfOrigin = `${req.protocol}://${req.get("host")}`;
     const ok =
@@ -149,6 +156,11 @@ app.use(
     cb(null, { origin: ok, credentials: true });
   })
 );
+
+/* KANAF-ORD-0026 أ-1: حارس أصل الإدارة على الطرق المغيّرة للحالة — admin/origin-guard.js.
+   CORS أعلاه يمنع القراءة من أصل آخر، وهذا يمنع الكتابة: نموذج HTML أو fetch بـno-cors من نطاق
+   فرعي تحت tanfs.net يصل إلى الخادم بكوكي Strict ولا يحتاج CORS ليُنفَّذ. */
+app.use("/admin", createAdminOriginGuard());
 
 /* ---------------------------------------------------------
    Rate limiting — basic abuse protection

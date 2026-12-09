@@ -156,7 +156,10 @@ const IS_PRODUCTION = process.env.NODE_ENV === "production";
 const BASE_COOKIE_OPTS = {
   httpOnly: true, // the whole point — client-side JS (and therefore XSS) can never read this
   secure: IS_PRODUCTION, // require HTTPS in production; relaxed for local http:// dev
-  sameSite: "strict", // this is a same-origin admin panel only ever loaded from its own subdomain — Strict blocks the cookie being sent on any cross-site request, which is real CSRF protection without needing a separate CSRF-token scheme
+  // Strict blocks the cookie on cross-SITE requests only. Since the move to api.tanfs.net (2026-12-08)
+  // every *.tanfs.net origin is the same site, so Strict alone no longer stops CSRF from a sibling
+  // subdomain. The Origin check in admin/origin-guard.js (KANAF-ORD-0026 A-1) carries that now.
+  sameSite: "strict",
 };
 
 /**
