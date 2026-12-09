@@ -1,0 +1,42 @@
+name: ci
+
+# KANAF-ORD-0026 A-3: secret scan on every pull request. Known, reviewed findings are listed by exact
+# fingerprint in .gitleaksignore; anything new fails the job.
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  gitleaks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # whole history: fingerprints are per commit
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.24"
+          cache: false
+
+      # Pinned version; the module checksum is verified against sum.golang.org.
+      - name: Install gitleaks v8.28.0
+        run: go install github.com/zricethezav/gitleaks/v8@v8.28.0
+
+      # Scope: the history of what this PR would merge (HEAD = the PR merge commit), not every
+      # branch on the remote. Output: file, line, rule and fingerprint only — no secret, no
+      # surrounding text, no author email in this public log.
+      - name: gitleaks (merge history, values redacted)
+        run: |
+          set +e
+          "$(go env GOPATH)/bin/gitleaks" git . --log-opts="HEAD" --redact=100 --no-banner \
+            --gitleaks-ignore-path .gitleaksignore --exit-code 1 -f json -r "$RUNNER_TEMP/gitleaks.json"
+          rc=$?
+          set -e
+          jq -r '.[] | "\(.File):\(.StartLine)  \(.RuleID)  \(.Fingerprint)"' "$RUNNER_TEMP/gitleaks.json" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          exit $rc

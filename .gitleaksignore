@@ -1,0 +1,27 @@
+# gitleaks — known findings, allowed by exact fingerprint only (KANAF-ORD-0026 A-3).
+# Fingerprint = commit:file:rule:line. A new finding anywhere (new commit, new line, new file) is NOT
+# covered and fails CI. Each entry below was reviewed in KANAF-DLV-0025: fabricated test values, no real
+# secret. Do not add a rule-wide or path-wide allowlist here; add one fingerprint per reviewed finding.
+
+# test-reset.mjs — fabricated test-fixture values (2026-08-07)
+df95931f85d80de5fc6657378124ad50e6c82254:test-reset.mjs:generic-api-key:96
+df95931f85d80de5fc6657378124ad50e6c82254:test-reset.mjs:generic-api-key:111
+df95931f85d80de5fc6657378124ad50e6c82254:test-reset.mjs:generic-api-key:113
+df95931f85d80de5fc6657378124ad50e6c82254:test-reset.mjs:generic-api-key:124
+df95931f85d80de5fc6657378124ad50e6c82254:test-reset.mjs:generic-api-key:125
+df95931f85d80de5fc6657378124ad50e6c82254:test-reset.mjs:generic-api-key:127
+df95931f85d80de5fc6657378124ad50e6c82254:test-reset.mjs:generic-api-key:143
+
+# testadminsecurity.mjs — fabricated test-fixture values (2026-08-10)
+3ee14ea73184d14e68f54031c02b5c7241984c88:testadminsecurity.mjs:generic-api-key:601
+3ee14ea73184d14e68f54031c02b5c7241984c88:testadminsecurity.mjs:generic-api-key:608
+
+# test-33-system-mail-mime.mjs — fabricated test-fixture values (2026-11-19)
+bc4362a3a1ff02d33a2dd3d0332a2a3eb7982a6d:test-33-system-mail-mime.mjs:generic-api-key:99
+bc4362a3a1ff02d33a2dd3d0332a2a3eb7982a6d:test-33-system-mail-mime.mjs:generic-api-key:114
+
+# test-39-error-log.mjs — fabricated test-fixture values (2026-11-22)
+bc6c0d1612acfcebdc33ac3007544bacecf7625f:test-39-error-log.mjs:jwt:23
+
+# test-51-server-errors-recorded.mjs — fabricated test-fixture values (2026-11-23)
+105ca9c45fc6471e516de6f90c01cc3257087b83:test-51-server-errors-recorded.mjs:stripe-access-token:121
