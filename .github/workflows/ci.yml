@@ -2,7 +2,11 @@ name: ci
 
 # KANAF-ORD-0026 A-3: secret scan on every pull request. Known, reviewed findings are listed by exact
 # fingerprint in .gitleaksignore; anything new fails the job.
+# KANAF-ORD-0028 §1: also on every push to main, so main itself carries a check result (and a
+# Render "After CI Checks Pass" gate has a check to wait for).
 on:
+  push:
+    branches: [main]
   pull_request:
   workflow_dispatch:
 
