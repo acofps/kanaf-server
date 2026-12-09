@@ -8,6 +8,13 @@
    مع استبدال عنوان الإنتاج بخادم محلي فقط. ويُتحقَّق من أن كل أمر سطر واحد بلا heredoc.
    المراحل كما في الكرّاس: main على حالة الإنتاج ← نشر فرع التحضير ← الترحيل ← نشر المرشّح ← التراجع.
    الناتج: test-support/.local/logs/ord0014/runbook-drill.{log,json}
+
+   حدّه (KANAF-ORD-0029): هذا التمرين تاريخي، مربوط بإصدار KANAF-ORD-0013 وحده. «المرشّح» فيه (S4 فما بعد)
+   هو شجرة التشغيل نفسها، أي الشجرة التي فيها هذا الملف، لا فرع الإصدار. والكرّاس لا يعرف إلا الترحيلات
+   حتى 027_official_name.sql وDB007_official_seller_suffix.sql؛ فأي ترحيلة أحدث في شجرة التشغيل ستظهر
+   معلّقة في S4a وS5، وذلك ليس عيباً في الكود. لذلك يفحص قبل المراحل: إن وجد ترحيلة أحدث طبع ذلك صراحةً
+   وخرج بالرمز 3 بلا تشغيل أي مرحلة. رموز الخروج: 0 كل الفحوص نجحت · 1 فشل حقيقي · 2 استعمال خاطئ ·
+   3 تمرين تاريخي لا ينطبق على هذه الشجرة.
    ============================================================ */
 import fs from "node:fs";
 import net from "node:net";
@@ -26,6 +33,18 @@ const lines = []; const say = (s) => { lines.push(s); console.log(s); };
 const R = []; const ok = (label, cond, x = "") => { R.push({ label, pass: !!cond, detail: x }); say(`${cond ? "PASS" : "FAIL"}  ${label}${cond || !x ? "" : `  (${String(x).slice(0, 400)})`}`); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const PROD = "https://kanaf-server.onrender.com";
+
+/* ---------- حدّ التمرين: ترحيلات أحدث من إصدار ORD-0013؟ (KANAF-ORD-0029) ---------- */
+const RELEASE_LAST = { "": 27, DB: 7 };   // 027_official_name.sql · DB007_official_seller_suffix.sql
+const newer = fs.readdirSync(path.join(ROOT, "db", "migrations")).filter((f) => {
+  const m = /^(DB)?(\d{3})_.*\.sql$/.exec(f); return m && Number(m[2]) > RELEASE_LAST[m[1] || ""];
+}).sort();
+if (newer.length) {
+  say(`HISTORICAL  التمرين تاريخي، مربوط بإصدار KANAF-ORD-0013 (حتى 027/DB007)، ولا ينطبق على هذه الشجرة: فيها ترحيلات أحدث (${newer.join("، ")}) ستظهر معلّقة في S4a وS5. لم تُشغَّل أي مرحلة. رمز الخروج 3، وليس فشلاً.`);
+  fs.writeFileSync(path.join(LOG_DIR, "runbook-drill.log"), lines.join("\n") + "\n");
+  fs.writeFileSync(path.join(LOG_DIR, "runbook-drill.json"), JSON.stringify({ historical: true, release: "KANAF-ORD-0013", newer, results: [] }, null, 2));
+  process.exit(3);
+}
 
 /* ---------- الأوامر من الكرّاس نفسه ---------- */
 const RUNBOOK_PATH = process.env.KANAF_RUNBOOK_0013;
