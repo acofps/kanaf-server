@@ -8,6 +8,7 @@ import { activateOrExtendSubscription, markPastDueIfEntitled } from "../billing/
 import { getBillingSettings } from "../billing/config.js";
 import { captureCardAfterPayment } from "../billing/payment-methods.js";
 import { serverError } from "../ops/http-errors.js";
+import { queueSubscriptionConfirmation } from "../notifications/subscription-confirmation.js";
 
 /* ============================================================
    معالج الـWebhook — المكان الوحيد الذي تتغيّر فيه الحالة المالية
@@ -491,6 +492,10 @@ export async function settlePaymentEvent({ eventType, body, source, webhookEvent
     const card = await captureCardAfterPayment(result.invoiceId, body?.data);
     if (card.saved) result.cardSaved = true;
   }
+  /* KANAF-ORD-0035/6: بريد تأكيد الاشتراك — اشتراك جديد وحده (لا renewal_activated)، بعد تثبيت المال
+     وبعد محاولة إصدار الفاتورة. لا يُنتظر ولا يرمي: فشله لا يُفشل التفعيل ولا يؤخّر الردّ.
+     منع التكرار مرساته الدفعة (notifications/subscription-confirmation.js). */
+  if (eventType === "payment_paid" && result.outcome === "subscription_activated") queueSubscriptionConfirmation(result);
   if (result.needsCreditNote) {
     result.creditNoteNumber = await issueCreditNoteDocument(result.refundId);
     delete result.needsCreditNote;
