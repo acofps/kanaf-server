@@ -74,7 +74,8 @@ export async function createEmbeddedCheckout(req, res, { plan, settings, baseUrl
     mode: "embedded",
     reused,
     amounts: { dueTodaySar: amountDueSar, renewalSar: offer ? offer.renewalAmountSar : null, currency: settings.currency },
-    autorenew: offer ? { consentVersion: offer.consentVersion, consentText: offer.consentText, renewalAmountSar: offer.renewalAmountSar } : null,
+    /* ORD-0038-أ: نصوص الورقة يعرضها التطبيق كما هي (screen)؛ سجلّها (consent_text) يبقى هنا ولا يُعرض. */
+    autorenew: offer ? { consentVersion: offer.consentVersion, renewalAmountSar: offer.renewalAmountSar, screen: offer.screen } : null,
     // ما يبني منه المتصفح طلبه إلى المزوّد. لا سرّ فيه: المفتاح العلني لا يُنشئ إلا دفعات.
     payment: {
       publishableKey: process.env.PAYMENT_PUBLISHABLE_KEY,

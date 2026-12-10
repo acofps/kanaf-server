@@ -1,7 +1,7 @@
 import { query } from "../db/pool.js";
 import { autorenewEnabled } from "./payment-methods.js";
 import {
-  CONSENT_VERSION, consentText, money, frozenRenewalAmount, autorenewSettings, grantConsent, revokeConsent,
+  CONSENT_VERSION, frozenRenewalAmount, grantConsent, revokeConsent,
 } from "./autorenew.js";
 import { getUserSubscription } from "./subscription.js";
 
@@ -20,19 +20,58 @@ import { getUserSubscription } from "./subscription.js";
      • غير ذلك ← عرض كامل، وsave_card مفعَّل افتراضاً (§1-3).
    ============================================================ */
 
+/* ============================================================
+   🔴 ورقة الدفع وسجلّها — KANAF-ORD-0038-أ
+
+   قرار المالك: لا فقرة موافقة في ورقة الدفع؛ التفاصيل في شروط الاستخدام. فما يُخزَّن في
+   consent_text («النصّ الذي رآه العميل»، حجّة عند النزاع) صار سجلَّ ما ظهر في الورقة فعلاً،
+   لا فقرةً لم تُعرض. ولكي يكون المخزَّن هو المعروض حرفاً، الخادم يملك نصوص الورقة كلها
+   (العنوان، «تدفع اليوم»، «يتجدد بـ»، نصّ الزرّ) والتطبيق يعرضها كما تصله، ومنها يُبنى السجلّ.
+   ============================================================ */
+export const TERMS_URL = "https://tanfs.net/terms.html";
+const sarText = (n) => `${Number(n).toFixed(2)} ريال`;
+
+/** مدة التجديد من مدة الباقة (duration_days)، بأشهر تقويمية: 30→«كل شهر»، 182→«كل 6 أشهر»، 365→«كل سنة». */
+export function renewalPeriodLabel(durationDays) {
+  const d = Number(durationDays);
+  if (!(d > 0)) return null;
+  const months = Math.round(d / 30.4375);
+  if (months >= 12 && months % 12 === 0) {
+    const y = months / 12;
+    return y === 1 ? "كل سنة" : y === 2 ? "كل سنتين" : y <= 10 ? `كل ${y} سنوات` : `كل ${y} سنة`;
+  }
+  if (months >= 1) return months === 1 ? "كل شهر" : months === 2 ? "كل شهرين" : months <= 10 ? `كل ${months} أشهر` : `كل ${months} شهراً`;
+  return d === 1 ? "كل يوم" : d === 2 ? "كل يومين" : d <= 10 ? `كل ${d} أيام` : `كل ${d} يوماً`;
+}
+
+/** نصوص الورقة كما تُعرض، وسجلّها كما يُخزَّن. سطر في السجلّ لكل عنصر ظاهر، بقيمته حرفاً. */
+export function checkoutScreen({ planName, dueTodaySar, renewalAmountSar, durationDays }) {
+  const screen = {
+    title: `الدفع — ${planName}`,
+    dueToday: { label: "تدفع اليوم", value: sarText(dueTodaySar) },
+    renews: { label: "يتجدد بـ", value: `${sarText(renewalAmountSar)} ${renewalPeriodLabel(durationDays)}` },
+    payButton: `ادفع ${sarText(dueTodaySar)} وفعّل التجديد التلقائي`,
+  };
+  const record = [
+    "سجلّ ورقة الدفع — ما ظهر فيها للعميل عن الباقة والمبلغ والتجديد قبل أن يضغط زرّ الدفع، بنصّه حرفاً:",
+    `عنوان الورقة: ${screen.title}`,
+    `${screen.dueToday.label}: ${screen.dueToday.value}`,
+    `${screen.renews.label}: ${screen.renews.value}`,
+    `الزرّ الذي ضغطه: ${screen.payButton}`,
+    `مرجع التفاصيل: شروط الاستخدام المنشورة على ${TERMS_URL} — لم يُعرض نصّها ولا رابطها في ورقة الدفع.`,
+  ].join("\n");
+  return { screen, record };
+}
+
 /** العرض لدفعة جديدة، أو null. لا يكتب شيئاً. */
 export async function checkoutAutorenewOffer(userId, plan, amountDueSar) {
   if (!autorenewEnabled()) return null;
   if (!(Number(plan.price_sar) > 0)) return null;
   const sub = await getUserSubscription(userId);
   if (sub && sub.entitled === true) return null;
-  const { noticeDays } = await autorenewSettings();
   const renewalAmountSar = frozenRenewalAmount({ planPriceSar: plan.price_sar, amountPaidSar: amountDueSar });
-  return {
-    consentVersion: CONSENT_VERSION,
-    renewalAmountSar,
-    consentText: consentText({ plan: plan.name, amount: money(renewalAmountSar), days: noticeDays }),
-  };
+  const { screen, record } = checkoutScreen({ planName: plan.name, dueTodaySar: amountDueSar, renewalAmountSar, durationDays: plan.duration_days });
+  return { consentVersion: CONSENT_VERSION, renewalAmountSar, screen, consentText: record };
 }
 
 async function recordOutcome(invoiceId, outcome) {

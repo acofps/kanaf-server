@@ -93,6 +93,13 @@ const makeDue = async (u, noticeDaysAgo = 4) => {
                       notice_sent_at = CASE WHEN rc.status = 'noticed' THEN now() - make_interval(days => $2) ELSE rc.notice_sent_at END
                 FROM subscriptions s WHERE s.id = rc.subscription_id AND rc.subscription_id = $1`, [u.subId, noticeDaysAgo]);
 };
+/* سجلّ الورقة كما يجب أن يُخزَّن، مبنياً في الاختبار من نصوص الورقة نفسها (لا باستدعاء دالة الخادم). */
+const recordOf = (sc) => [
+  "سجلّ ورقة الدفع — ما ظهر فيها للعميل عن الباقة والمبلغ والتجديد قبل أن يضغط زرّ الدفع، بنصّه حرفاً:",
+  `عنوان الورقة: ${sc.title}`, `${sc.dueToday.label}: ${sc.dueToday.value}`, `${sc.renews.label}: ${sc.renews.value}`,
+  `الزرّ الذي ضغطه: ${sc.payButton}`,
+  "مرجع التفاصيل: شروط الاستخدام المنشورة على https://tanfs.net/terms.html — لم يُعرض نصّها ولا رابطها في ورقة الدفع.",
+].join("\n");
 /* حدث ميسر عبر مسار الإشعار الحقيقي (الدفع المباشر: لا invoice_id لدى المزوّد، والمطابقة بـmetadata). */
 let seq = 0;
 const webhook = async (invoiceId, { token = null, amount = 2900, eventId = null, paymentId = null, metadata } = {}) => {
@@ -120,11 +127,14 @@ try {
   const c1 = await embedded(s1);
   const shown = c1.body.autorenew;
   M("S_checkout_response", { status: c1.status, mode: c1.body.mode, amounts: c1.body.amounts, saveCard: c1.body.payment?.saveCard, callbackUrl: c1.body.payment?.callbackUrl,
-    metadata: c1.body.payment?.metadata, publishableKeyPrefix: String(c1.body.payment?.publishableKey).slice(0, 8), consentText: shown?.consentText });
-  ok("S0 create-invoice (embedded) → 201: «تدفع اليوم» 29 و«يتجدد بـ» 29، save_card مفعَّل، callback_url = جذر التطبيق ?invoice=، والنصّ بلا آخر أربعة أرقام",
+    metadata: c1.body.payment?.metadata, publishableKeyPrefix: String(c1.body.payment?.publishableKey).slice(0, 8), screen: shown?.screen, paragraphSent: "consentText" in (shown || {}) });
+  /* ORD-0038-أ: لا فقرة موافقة في الورقة؛ الخادم يرسل نصوص الورقة (screen) ولا يرسل فقرة. */
+  ok("S0 create-invoice (embedded) → 201: نصوص الورقة من الخادم — العنوان، «تدفع اليوم» 29.00، «يتجدد بـ» 29.00 «كل شهر»، ونصّ الزرّ؛ save_card مفعَّل، callback_url = جذر التطبيق ?invoice=، ولا فقرة موافقة",
     c1.status === 201 && c1.body.amounts.dueTodaySar === 29 && c1.body.amounts.renewalSar === 29 && c1.body.payment.saveCard === true
     && c1.body.payment.callbackUrl === `https://tanfs.net/?invoice=${c1.body.invoiceId}` && c1.body.payment.metadata.kanaf_invoice_id === c1.body.invoiceId
-    && /ثابت ما دامت موافقتي سارية، ولو تغيّر سعر الباقة رفعاً أو خفضاً/.test(shown.consentText) && !/المنتهية بـ|••••/.test(shown.consentText));
+    && shown.screen.title === "الدفع — الباقة الشهرية" && shown.screen.dueToday.label === "تدفع اليوم" && shown.screen.dueToday.value === "29.00 ريال"
+    && shown.screen.renews.label === "يتجدد بـ" && shown.screen.renews.value === "29.00 ريال كل شهر"
+    && shown.screen.payButton === "ادفع 29.00 ريال وفعّل التجديد التلقائي" && !("consentText" in shown));
   const inv1 = (await query(`SELECT status, provider_invoice_id, checkout_url FROM invoices WHERE id = $1`, [c1.body.invoiceId])).rows[0];
   ok("S0b لا فاتورة لدى المزوّد ولا رابط في هذا المسار (provider_invoice_id وcheckout_url فارغان)، والفاتورة pending", inv1.status === "pending" && !inv1.provider_invoice_id && !inv1.checkout_url);
   const w1 = await webhook(c1.body.invoiceId, { token: "token_s1_SECRET" });
@@ -132,11 +142,27 @@ try {
   const s1cs = await consents(s1.id); const s1row = await checkoutRow(c1.body.invoiceId);
   const s1cards = (await query(`SELECT card_last4, encode(token_ciphertext,'escape') LIKE '%token_s1_SECRET%' AS plain FROM payment_methods WHERE user_id = $1 AND removed_at IS NULL`, [s1.id])).rows;
   M("S_first_payment", { webhook: w1.status, outcome: w1.outcome?.outcome, cardSaved: w1.outcome?.cardSaved, autorenew: w1.outcome?.autorenew, consents: s1cs.map((c) => ({ amount: c.amount, version: c.consent_version, revoked: c.revoked })),
-    textEqualsShown: s1cs[0]?.consent_text === shown.consentText, cards: s1cards, checkoutOutcome: s1row.autorenew_outcome, renewalMode: (await subOf(s1.subId)).renewal_mode });
+    storedText: s1cs[0]?.consent_text, textEqualsShown: s1cs[0]?.consent_text === recordOf(shown.screen), cards: s1cards, checkoutOutcome: s1row.autorenew_outcome, renewalMode: (await subOf(s1.subId)).renewal_mode });
   ok("أ الدفعة الأولى ← اشتراك مفعّل، وموافقة تُنشأ تلقائياً بالمبلغ المجمَّد (29)، والتجديد صار تلقائياً",
     w1.outcome?.outcome === "subscription_activated" && s1cs.length === 1 && s1cs[0].amount === 29 && (await subOf(s1.subId)).renewal_mode === "automatic");
-  ok("س 🔴 بطاقة محفوظة (رمز مشفَّر لا نصّ صريح)، وموافقة واحدة، ونصّها المخزَّن = سطر صفحة الدفع حرفاً",
-    s1cards.length === 1 && s1cards[0].card_last4 === "1111" && s1cards[0].plain === false && s1cs.length === 1 && s1cs[0].consent_text === shown.consentText && s1row.autorenew_outcome === "consent_granted");
+  /* ORD-0038-أ: المخزَّن = سجلّ ما ظهر في الورقة سطراً بسطر (يُبنى هنا مستقلاً من نصوص الورقة)، ولا جملة من
+     الفقرة المحذوفة: لا «أوافق»، ولا «ثابت»، ولا «إشعار»، ولا «أوقف». */
+  const sText = s1cs[0]?.consent_text || "";
+  ok("س 🔴 بطاقة محفوظة (رمز مشفَّر لا نصّ صريح)، وموافقة واحدة (v4)، ونصّها المخزَّن = سجلّ ما ظهر في الورقة سطراً بسطر، بلا جملة لم تُعرض",
+    s1cards.length === 1 && s1cards[0].card_last4 === "1111" && s1cards[0].plain === false && s1cs.length === 1 && s1cs[0].consent_version === "2026-12-v4"
+    && sText === recordOf(shown.screen) && !/أوافق|ثابت|إشعار|أوقف|قرأ|اطّلع|اطلع/.test(sText) && sText.includes("https://tanfs.net/terms.html")
+    && s1row.autorenew_outcome === "consent_granted");
+
+  /* ORD-0038-أ §1-3: المدة من مدة الباقة لا نصّ ثابت — شهرية 30 يوماً، 6 أشهر 182، سنوية 365. */
+  const periods = {};
+  for (const pk of ["monthly", "6_months", "annual"]) {
+    const u = await mkUser(`per_${pk}`);
+    const r = await call("POST", "/api/payments/create-invoice", u.token, { planId: pk, mode: "embedded" });
+    periods[pk] = r.body.autorenew?.screen?.renews?.value;
+  }
+  M("PERIOD_labels", periods);
+  ok("مدة التجديد من مدة الباقة: «كل شهر» و«كل 6 أشهر» و«كل سنة»",
+    periods.monthly === "29.00 ريال كل شهر" && periods["6_months"] === "139.00 ريال كل 6 أشهر" && periods.annual === "229.00 ريال كل سنة");
 
   /* ===== ع) المطابقة عبر metadata، والتكرار لا يُفعّل مرتين ===== */
   const endBefore = (await subOf(s1.subId)).current_period_end;
