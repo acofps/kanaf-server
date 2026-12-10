@@ -111,7 +111,9 @@ try {
   await saveCard(b.id, { provider: "fake", token: "token_b", brand: "visa", last4: "1111" });
   ok("2a لا أثر رجعي: لا موافقة مزروعة، وكل الاشتراكات القائمة يدوية", (await query(`SELECT count(*)::int n FROM autorenew_consents`)).rows[0].n === 0
      && (await query(`SELECT count(*)::int n FROM subscription_state WHERE renewal_mode <> 'manual'`)).rows[0].n === 0);
-  ok("2b العرض يحمل نصّ الموافقة بالباقة والمبلغ والبطاقة والمهلة", r.body.offer && r.body.offer.text.includes("الباقة الشهرية") && r.body.offer.text.includes("29.00 ر.س") && r.body.offer.text.includes("4242") && r.body.offer.text.includes("3 أيام"));
+  /* KANAF-ORD-0038 §3-2: آخر أربعة أرقام خرجت من النصّ (لا تُعرف عند الدفع الأول، والمخزَّن = المعروض)؛
+     البطاقة مربوطة بالموافقة بـpayment_method_id وتُعرض بجانب النصّ من card. */
+  ok("2b العرض يحمل نصّ الموافقة بالباقة والمبلغ والمهلة، والبطاقة بجانبه لا فيه (ORD-0038)", r.body.offer && r.body.offer.text.includes("الباقة الشهرية") && r.body.offer.text.includes("29.00 ر.س") && !r.body.offer.text.includes("4242") && r.body.card?.last4 === "4242" && r.body.offer.text.includes("3 أيام"));
   r = await call("POST", "/api/billing/autorenew/consent", { token: a.token, body: { consentVersion: "2020-old", amountSar: 29 } });
   ok("2c نسخة نصّ قديمة → 409 consent_version_outdated", r.status === 409 && r.body.error === "consent_version_outdated");
   r = await call("POST", "/api/billing/autorenew/consent", { token: a.token, body: { consentVersion: AR.CONSENT_VERSION, amountSar: 19 } });

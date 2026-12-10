@@ -42,7 +42,15 @@ export async function saveCard(userId, { provider, token, brand, last4 }) {
     const revoked = await client.query(
       `UPDATE autorenew_consents SET revoked_at = now(), revoked_by = 'system', revoke_reason = 'card_replaced'
         WHERE user_id = $1 AND revoked_at IS NULL RETURNING id`, [userId]);
-    if (revoked.rowCount) await setRenewalMode(client, userId, "manual");
+    if (revoked.rowCount) {
+      /* KANAF-ORD-0038 §4: دورة «مُشعَرة» أو «تنتظر إعادة» على الموافقة المسحوبة تُلغى كما يُلغيها
+         revokeConsent (revoked_by_system) — كانت تبقى noticed على موافقة مسحوبة: لا تُخصم ولا تُغلق، ويعود
+         اختيار الخصوم إليها في كل مسح فتزاحم الدورات الحقيقية على حدّ العشرين. ولا تُحيا بعودة العضو. */
+      await client.query(
+        `UPDATE renewal_cycles SET status = 'cancelled', updated_at = now(), last_error = 'revoked_by_system'
+          WHERE consent_id = ANY($1::uuid[]) AND status IN ('noticed', 'retry')`, [revoked.rows.map((r) => r.id)]);
+      await setRenewalMode(client, userId, "manual");
+    }
     const { rows } = await client.query(
       `INSERT INTO payment_methods (user_id, provider, token_ciphertext, token_iv, token_auth_tag, card_brand, card_last4)
        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id`,
