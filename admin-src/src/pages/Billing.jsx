@@ -3,6 +3,7 @@ import { Download, RotateCcw, RefreshCw, Eye, AlertTriangle, CheckCircle2 } from
 import { api } from "../api.js";
 import { Link, useQueryState } from "../router.js";
 import { UserLink } from "./Users.jsx";
+import { RefundModal, money } from "../refund.jsx";
 import { C, can, fmtDate, fmtDateTime } from "../theme.js";
 import {
   Card, PageTitle, Button, Badge, Spinner, Empty, ErrorBar, Table, Td, Pager, useAsync,
@@ -41,7 +42,7 @@ export const BILLING_PERMS = TABS.map((t) => t.perm);
 const SUB_STATUS = { active: "نشط", trialing: "تجربة", canceling: "ينتهي بنهاية المدة", past_due: "تعثّر سداد", expired: "منتهٍ", canceled: "ملغى" };
 const PAY_STATUS = { paid: "مدفوعة", failed: "فاشلة", refunded: "مستردة", partially_refunded: "مستردة جزئياً", initiated: "بدأت", pending: "معلّقة", voided: "ملغاة" };
 const EVT_STATUS = { processed: "عولج", failed: "فشل", ignored: "تُجوهل", received: "استُلم", processing: "قيد المعالجة" };
-const money = (v, cur = "SAR") => `${Number(v || 0).toFixed(2)} ${cur === "SAR" ? "ر.س" : cur}`;
+/* money وRefundModal في ../refund.jsx — مصدر واحد للمالية والفواتير (KANAF-ORD-0035/5). */
 
 export default function Billing({ me, toast, route = [] }) {
   const tabs = TABS.filter((t) => can(me, t.perm));
@@ -216,50 +217,6 @@ function Payments({ me, toast }) {
       <ConfirmPrompt open={!!pending} title={pending?.title || ""} description={pending?.description}
         confirmLabel={pending?.confirmLabel} onConfirm={() => pending.run()} onClose={() => setPending(null)} />
     </Card>
-  );
-}
-
-function RefundModal({ payment, onClose, onDone }) {
-  const [amount, setAmount] = useState("");
-  const [confirm, setConfirm] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState("");
-  React.useEffect(() => { setAmount(""); setConfirm(false); setErr(""); setBusy(false); }, [payment?.id]);
-  if (!payment) return null;
-  const n = amount === "" ? payment.refundable : Number(amount);
-  const kind = amount === "" || n >= payment.refundable ? "كامل المتبقّي" : "جزئي";
-  const submit = async () => {
-    if (busy) return;
-    if (!(n > 0) || n > payment.refundable) { setErr(`المبلغ بين 0.01 و${payment.refundable.toFixed(2)}.`); return; }
-    if (!confirm) { setErr("أكّد أنك تفهم أثر الاسترداد."); return; }
-    setBusy(true); setErr("");
-    try { const res = await api.refundPayment(payment.id, amount === "" ? undefined : n); onDone(res); onClose(); }
-    catch (e) { setErr(e?.arabic || "تعذّر الاسترداد."); }
-    finally { setBusy(false); }
-  };
-  return (
-    <Modal open={!!payment} onClose={busy ? () => {} : onClose} title="استرداد مبلغ">
-      <p className="text-xs leading-6 mb-3" style={{ color: C.textMuted }}>
-        {payment.user_email} · الدفعة <span dir="ltr">{money(payment.amount, payment.currency)}</span> · المتبقّي القابل للاسترداد <b dir="ltr">{money(payment.refundable, payment.currency)}</b>
-      </p>
-      <div className="rounded-xl p-3 mb-3 text-[11px] leading-6" style={{ background: C.crisisSoft, color: C.crisis }}>
-        <AlertTriangle size={12} className="inline ml-1" />
-        يُنفَّذ لدى المزوّد فعلاً ويُرجع المال لوسيلة الدفع، ويصدر إشعاراً دائناً بترقيم رسمي لا يُحذف. الاسترداد الكامل يقطع وصول المستخدم فوراً.
-        لا يُتراجع عنه من هنا. إن رفض المزوّد لا يتغيّر شيء عندنا.
-      </div>
-      <Field label="المبلغ بالريال" hint="اتركه فارغاً لاسترداد كامل المتبقّي.">
-        <Input type="number" step="0.01" min="0.01" max={payment.refundable} value={amount} onChange={(e) => setAmount(e.target.value)} placeholder={payment.refundable.toFixed(2)} dir="ltr" />
-      </Field>
-      <label className="flex items-center gap-2 text-xs mt-2" style={{ color: C.text }}>
-        <input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)} />
-        أؤكد استرداد <b dir="ltr">{Number.isFinite(n) ? money(n, payment.currency) : "—"}</b> ({kind}).
-      </label>
-      <ErrorBar error={err} />
-      <div className="flex gap-2 mt-4">
-        <Button variant="danger" onClick={submit} busy={busy} disabled={busy}>تنفيذ الاسترداد</Button>
-        <Button variant="ghost" onClick={onClose} disabled={busy}>إلغاء</Button>
-      </div>
-    </Modal>
   );
 }
 
