@@ -18,6 +18,7 @@ import { autoReasonMiddleware } from "./admin/auto-reason.js";
 import { autorenewRouter } from "./billing/autorenew-routes.js";
 import { paymentsRouter } from "./payments/routes.js";
 import { authRouter } from "./auth/routes.js";
+import { verifyAccessToken } from "./auth/tokens.js";
 import { sendEmail, verifySmtpConnection } from "./mail/send.js";
 import { query, withTransaction } from "./db/pool.js";
 import { runMigrations, migrationStatus } from "./db/migrate.js";
@@ -253,10 +254,14 @@ app.use(
     max: 600,
     standardHeaders: true,
     legacyHeaders: false,
+    /* KANAF-ORD-0040: كان المفتاح أول 20 حرفاً من الرمز — وهي ترويسة JWT الثابتة لكل
+       المستخدمين، فصاروا سلة واحدة يملؤها مجهول برمز مزوَّر. المفتاح الآن معرّف المستخدم من
+       رمز موثَّق التوقيع والصلاحية؛ وما سواه (لا رمز، مزوَّر، منتهٍ) يُعدّ على العنوان. */
     keyGenerator: (req) => {
       const h = req.headers.authorization || "";
-      // بصمة الرمز لا الرمز نفسه — لا يُسجَّل سر في ذاكرة المحدِّد.
-      if (h.startsWith("Bearer ")) return `t:${h.slice(7, 27)}`;
+      if (h.startsWith("Bearer ")) {
+        try { return `u:${verifyAccessToken(h.slice(7)).sub}`; } catch { /* يُعدّ على العنوان */ }
+      }
       return req.ip;
     },
   })
