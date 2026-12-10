@@ -7,6 +7,7 @@ import { getUserSubscription, effectiveStatusSql } from "../billing/subscription
 import { requireUserAuth, requireVerifiedUser } from "../auth/middleware.js";
 import { paymentConfigProblems } from "./config-check.js";
 import { serverError } from "../ops/http-errors.js";
+import { createEmbeddedCheckout } from "./embedded-checkout.js";
 
 export const paymentsRouter = express.Router();
 
@@ -92,6 +93,10 @@ paymentsRouter.post("/create-invoice", requireVerifiedUser, async (req, res) => 
       return serverError(res, Object.assign(new Error(`payment config: ${cfg.blocking.map((b) => `${b.name} ${b.why}`).join("; ")}`), { code: "payment_provider_not_configured" }),
         "payments:create-invoice", req, { status: 503, body: checkoutFailure("payment_provider_not_configured") });
     }
+
+    /* KANAF-ORD-0038 §1: الدفع بالنموذج المضمَّن — لا فاتورة لدى المزوّد ولا رابط. المسار المستضاف أدناه باقٍ
+       كما هو (طريق التراجع، وللنسخ المخزّنة من التطبيق التي لا ترسل mode). */
+    if (req.body?.mode === "embedded") return createEmbeddedCheckout(req, res, { plan, settings, baseUrl: BASE_URL });
 
     // فاتورة معلّقة لنفس الباقة أُنشئت خلال آخر ساعتين ولها رابط دفع
     // صالح: تُعاد كما هي بدل إنشاء أخرى.
