@@ -420,10 +420,15 @@ function containsCrisisSignal(text = "") {
   const norm = normalizeArabic(normalizeContent(text));
   if (!norm.trim()) return false;
   if (CRISIS_PATTERNS_NORMALIZED.some((p) => norm.includes(p))) return true;
+  /* KANAF-ORD-0040: كانت تبني words.slice(i).join("") لكل كلمة — عمل تربيعي جمّد الخادم كله
+     قرابة دقيقة لطلب مجهول واحد بحجم الجسم المسموح. النص المضغوط يُحسب مرة واحدة، و«ذيل الكلمة i»
+     هو بالضبط compact من موضع بدايتها؛ فـstartsWith(p, offset) يعطي النتيجة نفسها حرفاً. */
   const words = norm.trim().split(" ");
+  const compact = words.join("");
+  let offset = 0;
   for (let i = 0; i < words.length; i++) {
-    const tail = words.slice(i).join("");
-    if (CRISIS_PATTERNS_COMPACT.some((p) => tail.startsWith(p))) return true;
+    if (CRISIS_PATTERNS_COMPACT.some((p) => compact.startsWith(p, offset))) return true;
+    offset += words[i].length;
   }
   return false;
 }
