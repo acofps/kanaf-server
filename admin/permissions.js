@@ -144,6 +144,7 @@ export const PERMISSION_CATALOG = {
   "subscriptions:cancel":     "إلغاء اشتراك يدوياً",
   "subscriptions:edit":       "تعديل باقة الاشتراك ومدته وحالته يدوياً (بلا حركة مال، ويُسجَّل بالقيمتين)",
   "errors:view":              "سجلّ أخطاء النظام المنقّى (KANAF-ORD-0013 §11) — للمالك والمدير وحدهما",
+  "sanad_reports:view":       "بلاغات «إجابة غير آمنة» من سند: نصّ الجواب ووسمه «رُوجع» (KANAF-ORD-0042 §2) — للمالك وحده",
   "members:view_cancelled":   "الأعضاء الملغون — سجلات مجهولة بلا هوية (KANAF-ORD-0013 §8)",
   "members:purge":            "إتمام الحذف النهائي لحساب طلب صاحبه حذفه — للمالك وحده، ولا رجعة فيه",
   "payments:view":            "قائمة المدفوعات",
@@ -361,6 +362,7 @@ export const PANEL_PAGES = [
   ["billing", "المالية"], ["settings", "الإعدادات"], ["integrations", "التكاملات"],
   ["admin-users", "حسابات الإدارة"], ["audit-log", "سجل الإجراءات"], ["access-log", "سجل الوصول"],
   ["templates", "قوالب الرسائل"], ["errors", "أخطاء النظام"], ["cancelled-members", "الأعضاء الملغون"],
+  ["sanad-reports", "بلاغات سند"],
 ].map(([key, label]) => ({ key, label }));
 
 export const PERMISSION_PAGES = {
@@ -393,6 +395,7 @@ export const PERMISSION_PAGES = {
   "admins:view": ["admin-users"], "admins:invite": ["admin-users"], "admins:change_role": ["admin-users"], "admins:deactivate": ["admin-users"],
   "audit_log:view_actions": ["audit-log"], "exports:audit": ["audit-log"], "audit_log:view_reads": ["access-log"],
   "errors:view": ["errors"],
+  "sanad_reports:view": ["sanad-reports"],
   "members:view_cancelled": ["cancelled-members"], "members:purge": ["users"],
 };
 export const PAGE_KEYS = PANEL_PAGES.map((p) => p.key);

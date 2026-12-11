@@ -11,6 +11,8 @@ import { ADMIN_MIN_PASSWORD_LENGTH } from "./admin/password-rule.js";
 import { subscribersRouter } from "./admin/subscribers.js";
 import { recordError } from "./ops/error-log.js";
 import { systemErrorsRouter } from "./admin/system-errors.js";
+import { sanadReportsAdminRouter } from "./admin/sanad-reports.js"; // KANAF-ORD-0042 §2
+import { sanadReportsRouter } from "./userdata/sanad-reports.js"; // KANAF-ORD-0042 §2
 import { membersRouter } from "./admin/members.js";
 import { messageCatalogRouter } from "./admin/message-catalog.js";
 import { adminAutorenewRouter } from "./admin/autorenew.js";
@@ -855,6 +857,7 @@ app.use("/api", pushPublicKeyRouter);
 app.use("/api/me", userDataRouter);
 // خطة الأمان ودائرة الدعم وطلب الحذف والتصدير — KANAF-ORD-0001 R15-01/02/03
 app.use("/api/me", userAccountRouter);
+app.use("/api/me", sanadReportsRouter); // KANAF-ORD-0042 §2 — بلاغ «إجابة غير آمنة» من سند
 
 /* ---------------------------------------------------------
    GET /api/support-info — البيانات المعلنة التي يعرضها التطبيق.
@@ -1025,6 +1028,7 @@ app.use("/admin", integrationsRouter); // KANAF-ORD-0008 §7 — اعتمادا�
 app.use("/admin", userEditRouter); // KANAF-ORD-0013 §4.3 — تعديل ملف العميل
 app.use("/admin", subscribersRouter); // KANAF-ORD-0013 §6 — الاشتراكات
 app.use("/admin", systemErrorsRouter); // KANAF-ORD-0013 §11 — سجلّ أخطاء النظام
+app.use("/admin", sanadReportsAdminRouter); // KANAF-ORD-0042 §2 — بلاغات سند (للمالك)
 app.use("/admin", membersRouter); // KANAF-ORD-0013 §8 — الأعضاء الملغون
 app.use("/admin", messageCatalogRouter); // KANAF-ORD-0013 §9 — محتوى الإشعارات وقوالبها
 app.use("/admin", adminAutorenewRouter); // KANAF-ORD-0013 §7.8 — التجديد التلقائي (عرض وإيقاف)
