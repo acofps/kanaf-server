@@ -37,7 +37,7 @@ const log = (label, cond, extra = "") => results.push([label, cond, extra]);
 async function signUp(email, name, password) {
   await post("/register", { name, email, password, confirmedAdult: true, agreedPolicy: true });
   const code = codeFor(email, "كود تأكيد");
-  const r = await post("/verify-email", { email, code });
+  const r = await post("/verify-email", { email, code, password });
   return r.body;
 }
 

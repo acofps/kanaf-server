@@ -146,7 +146,7 @@ async function makeUser(name, email, password, { verify = true } = {}) {
   const entry = [...sent].reverse().find((m) => m.includes(email.toLowerCase()));
   const code = entry ? /: (\d{6})/.exec(entry)?.[1] : null;
   if (code) {
-    await post("/api/auth/verify-email", { email, code });
+    await post("/api/auth/verify-email", { email, code, password });
     return;
   }
   await query(
