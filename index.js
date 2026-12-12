@@ -23,7 +23,7 @@ import { authRouter } from "./auth/routes.js";
 import { verifyAccessToken } from "./auth/tokens.js";
 import { sendEmail, verifySmtpConnection } from "./mail/send.js";
 import { query, withTransaction } from "./db/pool.js";
-import { runMigrations, migrationStatus } from "./db/migrate.js";
+import { runMigrations, migrationStatus, migrateOnBoot } from "./db/migrate.js";
 import { verifyUnsubscribeToken } from "./notifications/unsubscribe.js";
 import { hashPassword } from "./admin/auth.js";
 import { verifyRenderer, closeBrowser } from "./invoicing/render.js";
@@ -1180,6 +1180,7 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 3001;
+await migrateOnBoot();
 const server = app.listen(PORT, async () => {
   console.log(`Kanaf backend running on port ${PORT}`);
   // Surfaces a broken mail config in the deploy logs rather than on a
