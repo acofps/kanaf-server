@@ -2,7 +2,7 @@ import express from "express";
 import rateLimit from "express-rate-limit";
 import { query, withTransaction } from "../db/pool.js";
 import {
-  verifyAdminCredentials, issueAccessToken, issueRefreshToken, verifyToken,
+  verifyAdminCredentials, trustedAdminSourceIp, issueAccessToken, issueRefreshToken, verifyToken,
   touchLastLogin, setAuthCookies, clearAuthCookies,
 } from "./auth.js";
 import {
@@ -109,7 +109,8 @@ adminRouter.post("/auth/login", loginLimiter, async (req, res) => {
     const { email, password } = req.body || {};
     if (!email || !password) return res.status(400).json({ error: "email_and_password_required" });
 
-    const credentials = await verifyAdminCredentials(email, password);
+    // KANAF-ORD-0049: عنوان الطالب يُمرَّر فقط إن كان موثّق المصدر (CF-Connecting-IP = req.ip)، وإلا null.
+    const credentials = await verifyAdminCredentials(email, password, { sourceIp: trustedAdminSourceIp(req) });
     if (!credentials) {
       // ردّ واحد سواء كان البريد مجهولاً أو كلمة المرور خاطئة —
       // لا يُؤكَّد أي بريد إدارة موجود لمن يجرّب.

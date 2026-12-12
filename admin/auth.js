@@ -1,4 +1,5 @@
 import bcrypt from "bcrypt";
+import crypto from "node:crypto";
 import jwt from "jsonwebtoken";
 import { query } from "../db/pool.js";
 
@@ -50,40 +51,110 @@ const THROTTLE_BASE_MS = 60 * 1000;
 const THROTTLE_MAX_MS = 15 * 60 * 1000;
 const DUMMY_ADMIN_HASH = bcrypt.hashSync("kanaf-dummy-" + Math.random(), BCRYPT_ROUNDS);
 
-async function recordAdminFailure(adminId) {
-  const { rows } = await query(
-    `INSERT INTO admin_auth_state (admin_user_id, failed_count, last_failed_at, updated_at)
-     VALUES ($1, 1, now(), now())
-     ON CONFLICT (admin_user_id) DO UPDATE
-       SET failed_count = admin_auth_state.failed_count + 1, last_failed_at = now(), updated_at = now()
-     RETURNING failed_count`,
-    [adminId]
-  );
-  const n = rows[0].failed_count;
-  if (n >= THROTTLE_FREE_ATTEMPTS) {
-    const ms = Math.min(THROTTLE_BASE_MS * 2 ** (n - THROTTLE_FREE_ATTEMPTS), THROTTLE_MAX_MS);
-    await query(`UPDATE admin_auth_state SET locked_until = now() + ($2 || ' milliseconds')::interval WHERE admin_user_id = $1`, [adminId, String(ms)]);
-  }
+/* ============================================================
+   KANAF-ORD-0049 (A6) — تهدئة على عنوان الطالب، وتجاوز تهدئة الحساب، واضمحلال
+
+   العطل: تهدئة الحساب وحدها، والعدّاد لا يُصفَّر إلا بدخول ناجح، والتهدئة
+   تُفحص قبل كلمة المرور — فمحاولة فاشلة كل ربع ساعة تُبقي المالك خارجاً أبداً.
+
+   أ) عدّاد ثانٍ على عنوان الطالب بالقواعد نفسها (5، تضاعف، سقف 15 دقيقة).
+      عنوان مُهدَّأ يُرفض مهما كانت كلمة المرور.
+   ب) كلمة المرور الصحيحة تنجح رغم تهدئة الحساب ما دام عنوان الطالب **موثّقاً**
+      وغير مُهدَّأ. وعند النجاح تُمحى الحالتان.
+   ج) اضمحلال: آخر إخفاق أقدم من ADMIN_LOGIN_DECAY_MINUTES (30) ← العدّاد يبدأ
+      من صفر قبل زيادته، للحساب وللعنوان.
+
+   🔴 العنوان لا يُعتمد إلا إن كان مصدره موثّقاً (trustedAdminSourceIp): ترويسة
+   CF-Connecting-IP حاضرة، قيمة واحدة، وتطابق req.ip. غير الموثّق (طلب وصل
+   خارج كلاودفلير، أو ترويسة لا تطابق) لا يُقرأ له عدّاد ولا يُكتب، ولا يتخطّى
+   تهدئة الحساب — يبقى عليه سلوك اليوم بالضبط. فلا يقدر أحد من طريق الالتفاف
+   (*.onrender.com) أن يقفل عنوان المالك بعنوان مزوَّر في X-Forwarded-For.
+   ⚠️ الحد الصادق: هذا يفترض أن CF-Connecting-IP لا تصل مزوَّرةً من طريق الالتفاف
+   (أن يكتبها طرف كلاودفلير دائماً). طلب يزوّر الترويستين معاً بعنوان واحد لا يميّزه
+   هذا الشرط — مقيس في test-77 (سطر MEASURE)، والعلامة الأوثق مقترحة في KANAF-DLV-0049.
+
+   والرد واحد في كل الحالات (invalid_credentials)، ومقارنة bcrypt تجري دائماً،
+   وإخفاق العنوان يُسجَّل سواء كان البريد معروفاً أم لا — فلا يكشف الرد ولا
+   الزمن وجود بريد ولا تهدئة حساب ولا تهدئة عنوان.
+   ============================================================ */
+const DECAY_MINUTES = (() => {
+  const v = Number(process.env.ADMIN_LOGIN_DECAY_MINUTES);
+  return Number.isFinite(v) && v > 0 ? v : 30;
+})();
+const IP_KEY_SECRET = crypto.createHmac("sha256", JWT_SECRET).update("kanaf-admin-ip-throttle:v1").digest();
+
+function normalizeIp(v) {
+  if (typeof v !== "string") return null;
+  const s = v.trim().toLowerCase();
+  if (!s || s.includes(",") || s.length > 64) return null;
+  return s.startsWith("::ffff:") && s.includes(".") ? s.slice(7) : s;
 }
 
-export async function verifyAdminCredentials(email, plaintextPassword) {
+/** عنوان الطالب إن كان موثّق المصدر، وإلا null. لا يمسّ إعداد الوكلاء — يقرأ req.ip كما هو. */
+export function trustedAdminSourceIp(req) {
+  const cf = normalizeIp(req?.headers?.["cf-connecting-ip"]);
+  const ip = normalizeIp(req?.ip);
+  return cf && ip && cf === ip ? ip : null;
+}
+
+function ipKeyOf(ip) {
+  return ip ? crypto.createHmac("sha256", IP_KEY_SECRET).update(ip).digest("hex") : null;
+}
+
+/* عدّاد بالاضمحلال: أقدم من DECAY ← يبدأ من 1. ثم القفل بالقواعد نفسها. */
+async function recordFailure(table, keyCol, key) {
+  const next = `CASE WHEN ${table}.last_failed_at IS NULL
+                       OR ${table}.last_failed_at < now() - ($2 || ' minutes')::interval
+                     THEN 1 ELSE ${table}.failed_count + 1 END`;
+  const lockFor = (n) => `CASE WHEN ${n} >= ${THROTTLE_FREE_ATTEMPTS}
+      THEN now() + (LEAST(${THROTTLE_BASE_MS}::bigint * power(2, LEAST(${n} - ${THROTTLE_FREE_ATTEMPTS}, 20))::bigint, ${THROTTLE_MAX_MS}::bigint) || ' milliseconds')::interval
+      ELSE NULL END`;
+  await query(
+    `INSERT INTO ${table} (${keyCol}, failed_count, last_failed_at, updated_at, locked_until)
+     VALUES ($1, 1, now(), now(), ${lockFor("1")})
+     ON CONFLICT (${keyCol}) DO UPDATE
+       SET failed_count = ${next},
+           locked_until = ${lockFor(`(${next})`)},
+           last_failed_at = now(), updated_at = now()`,
+    [key, String(DECAY_MINUTES)]
+  );
+}
+
+export async function verifyAdminCredentials(email, plaintextPassword, { sourceIp = null } = {}) {
+  const ipKey = ipKeyOf(sourceIp);
   const { rows } = await query(
     `SELECT a.id, a.name, a.email, a.password_hash, a.role, a.active,
-            (s.locked_until IS NOT NULL AND s.locked_until > now()) AS throttled
-     FROM admin_users a LEFT JOIN admin_auth_state s ON s.admin_user_id = a.id
-     WHERE LOWER(a.email) = LOWER($1)`,
-    [email]
+            (s.locked_until IS NOT NULL AND s.locked_until > now()) AS throttled,
+            (i.locked_until IS NOT NULL AND i.locked_until > now()) AS ip_throttled
+     FROM (SELECT $2::text AS k) q
+     LEFT JOIN admin_users a ON LOWER(a.email) = LOWER($1)
+     LEFT JOIN admin_auth_state s ON s.admin_user_id = a.id
+     LEFT JOIN admin_ip_auth_state i ON i.ip_key = q.k
+     LIMIT 1`,
+    [email, ipKey]
   );
-  const admin = rows[0];
+  const row = rows[0] || {};
+  const admin = row.id ? row : null;
   // المقارنة تجري دائماً — زمن الرد لا يميّز بين الحالات.
   const matches = await bcrypt.compare(String(plaintextPassword || ""), admin?.password_hash || DUMMY_ADMIN_HASH).catch(() => false);
-  if (!admin || !admin.active) return null;
-  if (admin.throttled) return null;
-  if (!matches) { await recordAdminFailure(admin.id); return null; }
 
-  await query(`DELETE FROM admin_auth_state WHERE admin_user_id = $1`, [admin.id]);
-  const { password_hash, throttled, ...safeAdmin } = admin;
-  return safeAdmin;
+  // عنوان موثّق مُهدَّأ ← رفض مهما كانت كلمة المرور، ولا يُعدّ شيء (كما تُعامل تهدئة الحساب).
+  if (ipKey && row.ip_throttled) return null;
+
+  const ok = Boolean(admin && admin.active && matches);
+  // تهدئة الحساب: تُتخطّى بكلمة مرور صحيحة من عنوان موثّق غير مُهدَّأ فقط (ب).
+  if (ok && (!admin.throttled || ipKey)) {
+    await query(`DELETE FROM admin_auth_state WHERE admin_user_id = $1`, [admin.id]);
+    if (ipKey) await query(`DELETE FROM admin_ip_auth_state WHERE ip_key = $1`, [ipKey]);
+    const { password_hash, throttled, ip_throttled, ...safeAdmin } = admin;
+    return safeAdmin;
+  }
+
+  // إخفاق: العنوان الموثّق يُعدّ دائماً (بريد مجهول، حساب معطّل، كلمة خاطئة، حساب مُهدَّأ).
+  if (ipKey && !ok) await recordFailure("admin_ip_auth_state", "ip_key", ipKey);
+  // الحساب يُعدّ كما اليوم: حساب نشط غير مُهدَّأ وكلمة خاطئة.
+  if (admin && admin.active && !admin.throttled && !matches) await recordFailure("admin_auth_state", "admin_user_id", admin.id);
+  return null;
 }
 
 /* ============================================================
