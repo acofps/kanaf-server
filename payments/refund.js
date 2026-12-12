@@ -142,15 +142,35 @@ export async function recordRefund(client, {
      رد جزء من المبلغ لا يعني أن الخدمة لم تُقدَّم. الإشعار الدائن
      هو ما يوثّق الجزء المردود، وهو الوثيقة الصحيحة لذلك نظاماً.
 
-     الاسترداد الكامل يلغي الوصول فوراً — بخلاف الإلغاء العادي الذي
-     قد يُترك ليكمل مدته المدفوعة. من استرد ماله لم يعد دافعاً.
+     الاسترداد الكامل يلغي فوراً الوصول الذي موّلته **هذه الدفعة وحدها**
+     (KANAF-ORD-0048 §3 M1) — بخلاف الإلغاء العادي الذي قد يُترك ليكمل
+     مدته المدفوعة. القاعدة: يُلغى الاشتراك المربوط بالدفعة
+     (payments.subscription_id) إلا إذا موّلته دفعة أحدث ما زالت مدفوعة
+     وغير مستردة كاملاً. السبب: التجديد يمدّ صف الاشتراك نفسه
+     (activateOrExtendSubscription)، فآخر دفعة سارية هي التي تموّل المدة
+     الحالية؛ واسترداد دفعة قديمة استُهلكت مدتها لا يسحب مدة دفعها غيرها.
+     قيد معروف: لا تقسيط نسبي في النظام، فلا تُقصَّر current_period_end
+     عند استرداد دفعة قديمة مُدّت بها المدة.
+     دفعة قديمة بلا subscription_id (قبل الربط): يُرجع إلى اشتراكات
+     المستخدم السارية بالفحص نفسه على دفعاته.
      -------------------------------------------------------- */
   if (isFull) {
     await client.query(`UPDATE invoices SET status = 'refunded', updated_at = now() WHERE id = $1`, [payment.invoice_id]);
     await client.query(
-      `UPDATE subscriptions SET status = 'canceled', canceled_at = now(), updated_at = now()
-       WHERE user_id = $1 AND status IN ('active', 'past_due', 'trialing')`,
-      [payment.user_id]
+      `UPDATE subscriptions s SET status = 'canceled', canceled_at = now(), updated_at = now()
+       FROM payments p
+       WHERE p.id = $1
+         AND s.status IN ('active', 'past_due', 'trialing')
+         AND (CASE WHEN p.subscription_id IS NOT NULL THEN s.id = p.subscription_id ELSE s.user_id = p.user_id END)
+         AND NOT EXISTS (
+           SELECT 1 FROM payments n
+           WHERE n.id <> p.id
+             AND (CASE WHEN p.subscription_id IS NOT NULL THEN n.subscription_id = p.subscription_id ELSE n.user_id = p.user_id END)
+             AND n.status IN ('paid', 'partially_refunded')
+             AND COALESCE(n.refunded_amount, 0) < n.amount
+             AND COALESCE(n.captured_at, n.created_at) > COALESCE(p.captured_at, p.created_at)
+         )`,
+      [payment.id]
     );
   }
 
