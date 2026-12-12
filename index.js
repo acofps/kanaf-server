@@ -45,6 +45,7 @@ import { adminAccountsRouter } from "./admin/accounts.js";
 import { adminExportsRouter } from "./admin/exports.js";
 import { adminSettingsRouter, getAppSettings } from "./admin/settings.js";
 import { publicSiteFrontRouter, adminSiteFrontRouter } from "./admin/site-front.js";
+import { createPreflightRejector } from "./ops/preflight-reject.js";
 import { createAdminOriginGuard } from "./admin/origin-guard.js";
 import { sweepMiddleware } from "./notifications/scheduler.js";
 import { requireVerifiedUser } from "./auth/middleware.js";
@@ -60,6 +61,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 /* KANAF-ORD-0015 §2.2.3: شبكة أمان — أي ردّ ≥500 لم يمرّ بـserverError يُسجَّل بموضعه. أول وسيط عمداً. */
 app.use(record5xxNet);
+/* KANAF-ORD-0030 §2: الطلب التمهيدي من أصل غير مسموح يُنهى هنا وحده بـ403 بلا ترويسات CORS،
+   ويُسجَّل أصله مرة واحدة في «أخطاء النظام» — ops/preflight-reject.js. قبل express.json عمداً.
+   القائمة نفسها التي يقرؤها وسيط CORS أدناه، تُقرأ عند الطلب. */
+app.use(createPreflightRejector({ allowedOrigins: () => allowedOrigins }));
 // Render (and most PaaS hosts) terminates TLS and proxies requests
 // through their own edge — exactly one hop. Trusting that specific
 // hop (not an arbitrary number) lets express-rate-limit correctly
