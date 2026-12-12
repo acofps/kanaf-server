@@ -124,7 +124,7 @@ try {
   const want = { plan: "الباقة الشهرية", amount: "29.00 ر.س", start: riyadh(ia.current_period_start), end: riyadh(ia.current_period_end), inv: ia.zatca_invoice_number };
   ok("E1 new subscription → exactly one e-mail to the account holder with plan, amount, start, end and invoice number",
     w1.status === 200 && ma.length === 1 && Boolean(want.inv)
-      && [want.plan, want.amount, `يبدأ في: ${want.start}`, `وينتهي في: ${want.end}`, `رقم الفاتورة: ${want.inv}`].every((s) => textA.includes(s))
+      && [want.plan, want.amount, `يبدأ: ${want.start}`, `ينتهي: ${want.end}`, `رقم الفاتورة: ${want.inv}`].every((s) => textA.includes(s))
       && htmlA.includes(want.inv),
     `mails=${ma.length} want=${JSON.stringify(want)} subject=${subjA.slice(0, 60)}`);
   const pdfA = ma[0] ? pdfPart(ma[0].data) : null;
