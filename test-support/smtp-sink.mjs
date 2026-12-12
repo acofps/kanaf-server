@@ -5,6 +5,7 @@ import net from "node:net";
 export async function startSmtpSink() {
   const inbox = [];
   const ctl = { reject: null }; // ctl.reject = (rcptLine) => true يرفض المستلم بـ550 (فشل تسليم حقيقي)
+  ctl.delayMs = 0; // KANAF-ORD-0048 §2: تأخير ردّ DATA بالمللي ثانية — يحاكي زمن خادم SMTP حقيقي في قياس التوقيت
   const smtp = net.createServer((sock) => {
     let buf = "", state = "cmd", msg = { from: "", to: [], data: "" };
     const say = (s) => sock.write(s + "\r\n");
@@ -16,7 +17,8 @@ export async function startSmtpSink() {
           const end = buf.indexOf("\r\n.\r\n");
           if (end === -1) return;
           msg.data = buf.slice(0, end).replace(/\r\n\.\./g, "\r\n."); buf = buf.slice(end + 5); state = "cmd";
-          inbox.push(msg); msg = { from: "", to: [], data: "" }; say("250 OK queued");
+          inbox.push(msg); msg = { from: "", to: [], data: "" };
+          if (ctl.delayMs > 0) setTimeout(() => say("250 OK queued"), ctl.delayMs); else say("250 OK queued");
           continue;
         }
         const i = buf.indexOf("\r\n");

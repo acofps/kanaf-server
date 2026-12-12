@@ -57,7 +57,7 @@ function tokenOk(req) {
 
 export async function cleanupExpiredAuthArtifacts({ retentionDays, batch = 500, maxBatches = 20 } = {}) {
   if (!Number.isInteger(retentionDays) || retentionDays < 1) throw new Error("retention_days_required");
-  const counts = { verification_codes: 0, sessions: 0, batches: 0 };
+  const counts = { verification_codes: 0, sessions: 0, login_unknown: 0, batches: 0 };
   for (let i = 0; i < maxBatches; i++) {
     const a = await query(
       `DELETE FROM email_verification_codes WHERE id IN (
@@ -71,8 +71,16 @@ export async function cleanupExpiredAuthArtifacts({ retentionDays, batch = 500, 
          WHERE (revoked_at IS NOT NULL OR expires_at < now())
            AND COALESCE(revoked_at, expires_at) < now() - ($1 || ' days')::interval
          LIMIT $2)`, [String(retentionDays), batch]);
-    counts.verification_codes += a.rowCount; counts.sessions += b.rowCount; counts.batches++;
-    if (a.rowCount < batch && b.rowCount < batch) break;
+    /* KANAF-ORD-0048 §2: عدّادات إخفاق الدخول لبريد غير مسجَّل (sha256 فقط، الترحيلة 034) — غير
+       المقفلة الآن والأقدم من مدة الاحتفاظ. */
+    const c = await query(
+      `DELETE FROM login_unknown_email_state WHERE email_hash IN (
+         SELECT email_hash FROM login_unknown_email_state
+         WHERE (locked_until IS NULL OR locked_until < now())
+           AND updated_at < now() - ($1 || ' days')::interval
+         LIMIT $2)`, [String(retentionDays), batch]);
+    counts.verification_codes += a.rowCount; counts.sessions += b.rowCount; counts.login_unknown += c.rowCount; counts.batches++;
+    if (a.rowCount < batch && b.rowCount < batch && c.rowCount < batch) break;
   }
   return counts;
 }

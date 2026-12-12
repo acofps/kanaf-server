@@ -95,7 +95,8 @@ async function run() {
 
   // 9. Reset code is single-use
   r = await post("/reset-password", { email: EMAIL, code: resetCode, newPassword: "third-kanaf-pass-3" });
-  log("reset code cannot be replayed", r.status === 400 && r.body.error === "no_code", JSON.stringify(r.body));
+  // KANAF-ORD-0048 §2: no_code لم يعد يُرَد — الرمز المستعمل يُرفض كأي رمز خاطئ.
+  log("reset code cannot be replayed", r.status === 400 && r.body.error === "incorrect", JSON.stringify(r.body));
 
   // 10. Reset clears a lockout
   for (let i = 0; i < 8; i++) await post("/login", { email: EMAIL, password: "wrong-attempt-here" });
