@@ -137,6 +137,10 @@ export const api = {
   /* KANAF-ORD-0013 §11 */
   listSystemErrors: (params) => req("/system-errors", { params }),
   clearSystemError: (id) => req(`/system-errors/${id}`, { method: "DELETE" }),
+  // KANAF-ORD-0042 §2 — بلاغات سند
+  sanadReportsSummary: () => req("/sanad-reports/summary"),
+  listSanadReports: (params) => req("/sanad-reports", { params }),
+  reviewSanadReport: (id) => req(`/sanad-reports/${id}/review`, { method: "POST" }),
   /* KANAF-ORD-0013 §7.8 */
   userAutorenew: (id) => req(`/users/${id}/autorenew`),
   disableUserAutorenew: (id) => req(`/users/${id}/autorenew/disable`, { method: "POST" }),

@@ -25,3 +25,7 @@ bc6c0d1612acfcebdc33ac3007544bacecf7625f:test-39-error-log.mjs:jwt:23
 
 # test-51-server-errors-recorded.mjs — fabricated test-fixture values (2026-11-23)
 105ca9c45fc6471e516de6f90c01cc3257087b83:test-51-server-errors-recorded.mjs:stripe-access-token:121
+
+# test-69-ord42-unverified-claim.mjs — fabricated probe password "probe-pass-12345" sent to /resend-code
+# against the isolated test DB (KANAF-ORD-0042 §1, timing/no-oracle check ك4). Not a secret. (2026-12-11)
+09e452d79fd010d4a6d1dda1cd782d12b479c638:test-69-ord42-unverified-claim.mjs:generic-api-key:164

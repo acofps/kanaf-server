@@ -32,6 +32,9 @@ export const AUTO_REASONS = [
   ["POST",   "/users/:id/autorenew/disable",    "إيقاف التجديد التلقائي للعميل من اللوحة"],
   ["GET",    "/users/:id/sensitive",            "عرض بيانات المتابعة الحسّاسة في ملف العميل"],
   ["GET",    "/users/:id/actions",              "عرض سجل إجراءات العميل في ملفه"],
+  // KANAF-ORD-0042 §2 — بلاغات سند
+  ["GET",    "/sanad-reports",                  "عرض بلاغات «إجابة غير آمنة» من سند"],
+  ["POST",   "/sanad-reports/:id/review",       "وسم بلاغ سند بأنه رُوجع"],
   // المالية
   ["POST",   "/billing/payments/:id/refund",            "استرداد دفعة من اللوحة"],
   ["POST",   "/billing/payments/:id/reconcile",         "تسوية دفعة مع المزوّد من اللوحة"],

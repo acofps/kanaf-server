@@ -86,20 +86,20 @@ async function run() {
   log(["unverified login -> 403 email_not_verified", r.status === 403 && r.body.error === "email_not_verified", JSON.stringify(r.body)]);
 
   // 3. Wrong code increments attempts, doesn't verify
-  r = await post("/verify-email", { email: EMAIL, code: "000000" });
+  r = await post("/verify-email", { email: EMAIL, code: "000000", password: PASSWORD });
   log(["wrong code rejected", r.status === 400 && r.body.error === "incorrect", JSON.stringify(r.body)]);
   log(["attemptsLeft reported", r.body.attemptsLeft === 4, String(r.body.attemptsLeft)]);
 
   // 4. Correct code verifies and returns a session
   const code = lastCodeFor("sara.test@example.com");
   log(["code captured from outgoing mail", Boolean(code), String(code)]);
-  r = await post("/verify-email", { email: EMAIL, code });
+  r = await post("/verify-email", { email: EMAIL, code, password: PASSWORD });
   const session = r.body;
   log(["verify returns 200 + tokens", r.status === 200 && !!session.accessToken && !!session.refreshToken, JSON.stringify(r.body).slice(0, 120)]);
   log(["user marked verified", session.user?.emailVerified === true]);
 
   // 5. Code can't be replayed
-  r = await post("/verify-email", { email: EMAIL, code });
+  r = await post("/verify-email", { email: EMAIL, code, password: PASSWORD });
   log(["code is single-use", r.status === 400 && r.body.error === "no_code", JSON.stringify(r.body)]);
 
   // 6. Login now works
