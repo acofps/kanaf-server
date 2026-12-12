@@ -7,7 +7,7 @@ import {
 } from "./auth.js";
 import {
   requireAdminAuth, requirePermission, requireReasonAndLog, requireUuidParam,
-  logAdminAction, loadEffectiveAdmin, fail, httpError,
+  logAdminAction, loadEffectiveAdmin, issuedBeforeCutoff, fail, httpError,
 } from "./middleware.js";
 import { permissionsFor, permissionsWithGrants, ROLE_LABEL } from "./permissions.js";
 import { generateAndStoreInvoice } from "../invoicing/generate.js";
@@ -142,6 +142,8 @@ adminRouter.post("/auth/refresh", refreshLimiter, async (req, res) => {
 
     const admin = await loadEffectiveAdmin(payload.sub);
     if (!admin || !admin.active) return res.status(401).json({ error: "account_inactive" });
+    // KANAF-ORD-0046 (R4): رمز تجديد أقدم من آخر تغيير لكلمة المرور لا يُجدِّد.
+    if (issuedBeforeCutoff(payload, admin)) return res.status(401).json({ error: "session_expired" });
 
     setAuthCookies(res, { accessToken: issueAccessToken(admin) });
     // الدور قد يكون تغيّر منذ الدخول — يُعاد مع كل تجديد فتصحّح

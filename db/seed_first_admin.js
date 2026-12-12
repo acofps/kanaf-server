@@ -23,9 +23,9 @@ if (password.length < ADMIN_MIN_PASSWORD_LENGTH) {
 const hash = await hashPassword(password);
 const normalizedEmail = email.trim().toLowerCase();
 const { rows } = await pool.query(
-  `INSERT INTO admin_users (name, email, password_hash, role)
-   VALUES ($1, $2, $3, 'owner')
-   ON CONFLICT (LOWER(email)) DO UPDATE SET password_hash = EXCLUDED.password_hash
+  `INSERT INTO admin_users (name, email, password_hash, role, sessions_valid_from)
+   VALUES ($1, $2, $3, 'owner', now())
+   ON CONFLICT (LOWER(email)) DO UPDATE SET password_hash = EXCLUDED.password_hash, sessions_valid_from = now()
    RETURNING id, name, email, role`,
   [name.trim(), normalizedEmail, hash]
 );
