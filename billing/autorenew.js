@@ -21,7 +21,8 @@ import { sendPushToUser, isPushConfigured } from "../notifications/push.js";
         الإشعار الذي لم يُسلَّم بالبريد لا يُحسب: يُحذف صفّ الدورة ويُعاد في المسح التالي.
         فلا خصم بلا إشعار وصل.
      2) الخصم: قبل نهاية الفترة بيوم، وبعد مرور مهلة الإشعار كاملة على إرساله.
-        المبلغ هو المعلَن في الإشعار (amount_sar في الدورة)، لا سعر لحظة الخصم.
+        المبلغ هو المعلَن في الإشعار (amount_sar في الدورة)، وهو مبلغ الموافقة المجمَّد (KANAF-ORD-0038 §2)
+        — لا سعر الباقة لحظة الإشعار ولا لحظة الخصم.
      3) نجاح → دفعة + فاتورة مدفوعة + تمديد الاشتراك (الدالة نفسها التي يستعملها
         الـwebhook) ثم الفاتورة الضريبية على تسلسل TNFS-INV نفسه (§7.5).
      4) فشل → محاولة أخرى بعد autorenew_retry_hours، حتى autorenew_max_attempts،
@@ -40,18 +41,45 @@ import { sendPushToUser, isPushConfigured } from "../notifications/push.js";
 /* النسخة تتغيّر مع كل تغيير في نصّ الموافقة، وإلا صار المحفوظ لا يطابق المعروض.
    2026-11-v1: «…أن يجدّد تنفس اشتراكي…».
    2026-11-v2: «…أن يجدّد تنفس بحرية اشتراكي…» — الاسم الرسمي (ملحق KANAF-ORD-0013 الثاني، القرار 5).
+   2026-12-v3: KANAF-ORD-0038 — (1) المبلغ ثابت ما دامت الموافقة سارية ولو تغيّر سعر الباقة رفعاً أو خفضاً
+               (قرار المالك؛ كان النصّ يقول «سعر الباقة وقت التجديد» وهو نقيضه). (2) أُزيلت آخر أربعة أرقام
+               البطاقة من النصّ: صفحة الدفع لا تعرف البطاقة قبل الدفع، والنصّ المخزَّن يجب أن يكون ما عُرض حرفاً.
+               البطاقة تُعرف بربط الموافقة بها (payment_method_id) وتُعرض بجانب النصّ لا داخله.
+   2026-12-v4: KANAF-ORD-0038-أ — قرار المالك: لا فقرة موافقة في ورقة الدفع. الموافقة التي تُنشأ بعد الدفعة
+               الأولى صار نصّها المخزَّن سجلَّ ما ظهر في الورقة حرفاً (billing/checkout.js → checkoutScreen)،
+               لا هذه الفقرة التي لم تُعرض هناك. القالب أدناه باقٍ بلا تغيير لعرض «حسابي» وحده (ORD-0038 §3-6).
    الموافقات المحفوظة تبقى بنصّها ونسختها كما وافق عليها أصحابها. */
-export const CONSENT_VERSION = "2026-11-v2";
+export const CONSENT_VERSION = "2026-12-v4";
 const CONSENT_TEMPLATE =
-  "أوافق على أن يجدّد تنفس بحرية اشتراكي في «{plan}» تلقائياً عند نهاية كل فترة، بخصم {amount} (سعر الباقة وقت التجديد، ويُذكر في الإشعار) " +
-  "من بطاقتي المنتهية بـ{last4}. يصلني إشعار قبل كل خصم بـ{days} أيام على الأقل، وأقدر ألغي التجديد التلقائي في أي وقت من صفحتي الشخصية، " +
-  "ويبقى اشتراكي الحالي إلى نهاية فترته.";
+  "أوافق على أن يجدّد تنفس بحرية اشتراكي في «{plan}» تلقائياً عند نهاية كل فترة، بخصم {amount} في كل تجديد من بطاقتي التي يحفظها مزوّد الدفع. " +
+  "هذا المبلغ ثابت ما دامت موافقتي سارية، ولو تغيّر سعر الباقة رفعاً أو خفضاً. يصلني إشعار قبل كل خصم بـ{days} أيام على الأقل، " +
+  "وأقدر أوقف التجديد التلقائي في أي وقت من «حسابي»، ويبقى اشتراكي الحالي إلى نهاية فترته.";
 
-export function consentText({ plan, amount, last4, days }) {
-  return CONSENT_TEMPLATE.replace("{plan}", plan).replace("{amount}", amount).replace("{last4}", last4 || "••••").replace("{days}", String(days));
+export function consentText({ plan, amount, days }) {
+  return CONSENT_TEMPLATE.replace("{plan}", plan).replace("{amount}", amount).replace("{days}", String(days));
 }
 
-const money = (n) => `${Number(n).toFixed(2)} ر.س`;
+/* ============================================================
+   🔴 المبلغ المجمَّد — تعريفه هنا وحده (KANAF-ORD-0038 §2-3)
+
+   مبلغ كل تجديد = autorenew_consents.amount_sar، ويُحسب لحظة الموافقة بهذه الدالة لا غيرها:
+   صفحة الدفع («يتجدد بـ»)، والعرض في «حسابي»، والموافقة التلقائية بعد الدفعة الأولى.
+
+     "plan_price_at_purchase" — سعر الباقة يوم اشترى؛ أيّ خصم على الدفعة الأولى لها وحدها.  ← المختار مؤقتاً
+     "amount_paid"            — ما دفعه فعلاً في الدفعة الأولى؛ فيصير الخصم دائماً.
+
+   قرار المالك يُبدَّل بهذا السطر وحده. ملاحظة واقعية: أكواد الخصم اليوم معاينة لا تُربط بالدفع
+   (billing/discounts.js)، فالمبلغان متساويان في كل دفعة حتى يُربط الخصم بالفاتورة.
+   والتفعيل من «حسابي» (لا دفعة الآن) يأخذ سعر الباقة الحالي في الحالين: إيقاف العضو للتجديد
+   ينهي التجميد السابق، والعودة موافقة جديدة بشروط يومها.
+   ============================================================ */
+export const FROZEN_AMOUNT_BASIS = "plan_price_at_purchase";
+export function frozenRenewalAmount({ planPriceSar, amountPaidSar = null }) {
+  const v = FROZEN_AMOUNT_BASIS === "amount_paid" && amountPaidSar !== null && amountPaidSar !== undefined ? amountPaidSar : planPriceSar;
+  return Math.round(Number(v) * 100) / 100;
+}
+
+export const money = (n) => `${Number(n).toFixed(2)} ر.س`;
 const day = (d) => new Date(d).toISOString().slice(0, 10);
 const LOCK = "kanaf_autorenew_sweep";
 
@@ -98,9 +126,10 @@ export async function autorenewStatus(userId) {
   const [card, consent, sub] = await Promise.all([activeCard(userId), activeConsent(userId), currentSubscription(userId)]);
   const nextChargeAt = consent && sub && consent.subscription_id === sub.id && sub.current_period_end
     ? new Date(new Date(sub.current_period_end).getTime() - 86400000).toISOString() : null;
+  const offerAmount = sub ? frozenRenewalAmount({ planPriceSar: sub.price_sar }) : null;
   const offer = autorenewEnabled() && card && !consent && renewable(sub)
-    ? { consentVersion: CONSENT_VERSION, planKey: sub.plan_id, amountSar: Number(sub.price_sar),
-        text: consentText({ plan: sub.plan_name, amount: money(sub.price_sar), last4: card.last4, days: settings.noticeDays }) }
+    ? { consentVersion: CONSENT_VERSION, planKey: sub.plan_id, amountSar: offerAmount,
+        text: consentText({ plan: sub.plan_name, amount: money(offerAmount), days: settings.noticeDays }) }
     : null;
   return {
     available: autorenewEnabled(),
@@ -114,8 +143,17 @@ export async function autorenewStatus(userId) {
   };
 }
 
-/** 7.2: موافقة صريحة بنصّها ونسختها ووقتها. لا تُعطى ضمنياً ولا بأثر رجعي. */
-export async function grantConsent(userId, { consentVersion, amountSar }) {
+/**
+ * 7.2: موافقة صريحة بنصّها ونسختها ووقتها. لا تُعطى ضمنياً ولا بأثر رجعي.
+ *
+ * طريقان، والتحقّقات واحدة (المفتاح، النسخة، البطاقة، اشتراك قابل للتجديد، لا موافقة سارية):
+ *   • من «حسابي» (shown غائب): النصّ والمبلغ يُبنيان الآن من عرض اليوم (autorenewStatus.offer)،
+ *     ومبلغ الطلب يجب أن يساوي المعروض — سعرٌ تغيّر بين العرض والضغط يُرفض بدل أن يُحفظ نصّ لم يُرَ.
+ *   • بعد الدفعة الأولى (shown = ما حُفظ على الفاتورة لحظة إنشائها، KANAF-ORD-0038 §3): النصّ
+ *     والمبلغ هما المعروضان في صفحة الدفع حرفاً، ويُقارَن المبلغ بالمحفوظ على الفاتورة لا بسعر
+ *     الباقة وقت التفعيل؛ ويُرفض إن تغيّرت الباقة بين الدفع والتفعيل.
+ */
+export async function grantConsent(userId, { consentVersion, amountSar, shown = null }) {
   if (!autorenewEnabled()) return { status: 409, error: "autorenew_unavailable" };
   if (consentVersion !== CONSENT_VERSION) return { status: 409, error: "consent_version_outdated", detail: CONSENT_VERSION };
   const settings = await autorenewSettings();
@@ -126,16 +164,57 @@ export async function grantConsent(userId, { consentVersion, amountSar }) {
     const sub = await currentSubscription(userId, client);
     if (!renewable(sub)) return { status: 409, error: "no_renewable_subscription" };
     if (await activeConsent(userId, client)) return { status: 409, error: "already_active" };
-    // الشروط التي رآها العضو هي التي تُحفظ: سعر تغيّر بين العرض والموافقة يُرفض بدل أن يُحفظ نصّ لم يره.
-    if (Number(amountSar) !== Number(sub.price_sar)) return { status: 409, error: "consent_terms_changed" };
-    const text = consentText({ plan: sub.plan_name, amount: money(sub.price_sar), last4: card.last4, days: settings.noticeDays });
+    let amount, text;
+    if (shown) {
+      amount = Number(shown.amountSar);
+      text = shown.text;
+      if (shown.planKey !== sub.plan_id || Number(amountSar) !== amount) return { status: 409, error: "consent_terms_changed" };
+    } else {
+      amount = frozenRenewalAmount({ planPriceSar: sub.price_sar });
+      if (Number(amountSar) !== amount) return { status: 409, error: "consent_terms_changed" };
+      text = consentText({ plan: sub.plan_name, amount: money(amount), days: settings.noticeDays });
+    }
     const { rows: [c] } = await client.query(
       `INSERT INTO autorenew_consents (user_id, subscription_id, payment_method_id, consent_version, consent_text, plan_key, amount_sar)
-       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, consent_version, consent_text, granted_at`,
-      [userId, sub.id, card.id, CONSENT_VERSION, text, sub.plan_id, sub.price_sar]);
+       VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id, consent_version, consent_text, granted_at, amount_sar`,
+      [userId, sub.id, card.id, CONSENT_VERSION, text, sub.plan_id, amount]);
     await setRenewalMode(client, userId, "automatic");
-    return { status: 201, consent: c };
+    const resumed = await resumeCancelledCycle(client, sub, c);
+    return { status: 201, consent: c, ...(resumed ? { resumedCycle: resumed } : {}) };
   });
+}
+
+/**
+ * KANAF-ORD-0038 §4 — العودة بعد الإشعار في المدة نفسها.
+ * كان اختيار الفترات (sendDueNotices) يستبعد كل فترة لها صفّ في renewal_cycles بأي حالة، فالصفّ
+ * الذي ألغاه إيقاف العضو يسدّ تلك الفترة: يعود العضو ولا يتجدّد اشتراكه فيها أبداً.
+ *
+ * الإصلاح هنا، عند الموافقة الجديدة، لا في الاختيار: صفّ هذه الفترة يُعاد إلى الحياة **فقط** إن
+ *   • ألغاه إيقاف العضو نفسه (last_error = revoked_by_member) — لا الإدارة، ولا النظام
+ *     (نفاد المحاولات ← stopped، تغيّر البطاقة ← revoked_by_system، تغيّر الاشتراك ← subscription_changed)؛
+ *   • ولم تُبدأ فيه محاولة خصم قط (attempts = 0 ولا صفّ في renewal_attempts) — فلا يُفتح باب خصم ثانٍ
+ *     في فترة بدأ فيها خصم.
+ * المبلغ نفسه ← يعود الصفّ «مُشعَراً» بالموافقة الجديدة وبوقت إشعاره الأول (الإشعار الذي وصله ذكر هذا
+ *   المبلغ نفسه، فيُخصم في موعده). مبلغ مختلف ← يُحذف الصفّ فيُرسل المسح التالي إشعاراً بالمبلغ الجديد
+ *   ولا خصم قبل مهلته — لا خصم بمبلغ لم يُشعَر به.
+ * صفّ واحد لكل فترة (cycle_key فريد) يبقى الضمانة الأخيرة ضد خصمين في فترة واحدة.
+ */
+async function resumeCancelledCycle(client, sub, consent) {
+  const { rows: [cyc] } = await client.query(
+    `SELECT cycle_key, amount_sar FROM renewal_cycles rc
+      WHERE rc.subscription_id = $1 AND rc.period_end = $2
+        AND rc.status = 'cancelled' AND rc.last_error = 'revoked_by_member' AND rc.attempts = 0
+        AND NOT EXISTS (SELECT 1 FROM renewal_attempts ra WHERE ra.cycle_key = rc.cycle_key)
+      FOR UPDATE`, [sub.id, sub.current_period_end]);
+  if (!cyc) return null;
+  if (Number(cyc.amount_sar) === Number(consent.amount_sar)) {
+    await client.query(
+      `UPDATE renewal_cycles SET status = 'noticed', consent_id = $2, last_error = NULL, updated_at = now()
+        WHERE cycle_key = $1 AND status = 'cancelled'`, [cyc.cycle_key, consent.id]);
+    return "revived_same_notice";
+  }
+  await client.query(`DELETE FROM renewal_cycles WHERE cycle_key = $1 AND status = 'cancelled' AND attempts = 0`, [cyc.cycle_key]);
+  return "cleared_for_new_notice";
 }
 
 /**
@@ -193,7 +272,7 @@ async function sendRenewalMessage(key, user, vars, dedupKey) {
 async function sendDueNotices(settings, log) {
   const { rows } = await query(
     `SELECT c.id AS consent_id, c.user_id, s.id AS subscription_id, s.current_period_end, s.plan_id,
-            sp.name AS plan_name, sp.price_sar, pm.card_last4, u.name, u.email
+            sp.name AS plan_name, c.amount_sar, pm.card_last4, u.name, u.email
        FROM autorenew_consents c
        JOIN users u ON u.id = c.user_id AND u.deleted_at IS NULL
        JOIN payment_methods pm ON pm.id = c.payment_method_id AND pm.removed_at IS NULL
@@ -201,6 +280,8 @@ async function sendDueNotices(settings, log) {
        LEFT JOIN subscription_state ss ON ss.subscription_id = s.id
        JOIN subscription_plans sp ON sp.plan_key = s.plan_id AND sp.is_active = true AND sp.price_sar > 0
       WHERE c.revoked_at IS NULL
+        -- KANAF-ORD-0038 §2: المبلغ مجمَّد على الموافقة، فهي لباقتها وحدها. باقة تغيّرت = لا تجديد بها.
+        AND c.plan_key = s.plan_id
         AND COALESCE(ss.cancel_at_period_end, false) = false
         AND s.current_period_end > now()
         AND s.current_period_end <= now() + make_interval(days => $1 + 1)
@@ -212,10 +293,12 @@ async function sendDueNotices(settings, log) {
     const { rows: claimed } = await query(
       `INSERT INTO renewal_cycles (cycle_key, subscription_id, user_id, consent_id, period_end, plan_key, amount_sar)
        VALUES ($1, $2, $3, $4, $5, $6, $7) ON CONFLICT (cycle_key) DO NOTHING RETURNING cycle_key`,
-      [cycleKey, r.subscription_id, r.user_id, r.consent_id, r.current_period_end, r.plan_id, r.price_sar]);
+      /* KANAF-ORD-0038 §2-1: مبلغ التجديد = مبلغ الموافقة، لا سعر الباقة اليوم. كان sp.price_sar هنا،
+         فمن وافق على 29 ثم رُفع السعر إلى 39 قبل الإشعار خُصم منه 39 (حالة ز في DLV-0037). */
+      [cycleKey, r.subscription_id, r.user_id, r.consent_id, r.current_period_end, r.plan_id, r.amount_sar]);
     if (!claimed[0]) continue;
     const res = await sendRenewalMessage("renewal_notice", { id: r.user_id, name: r.name, email: r.email },
-      { plan: r.plan_name, date: day(r.current_period_end), amount: money(r.price_sar), card_last4: r.card_last4 || "••••" }, cycleKey);
+      { plan: r.plan_name, date: day(r.current_period_end), amount: money(r.amount_sar), card_last4: r.card_last4 || "••••" }, cycleKey);
     if (!res.email) {
       // لم يصل الإشعار بالبريد (قناته الإلزامية) → لا دورة، فلا خصم. يُعاد في المسح التالي.
       await query(`DELETE FROM renewal_cycles WHERE cycle_key = $1 AND status = 'noticed' AND attempts = 0`, [cycleKey]);

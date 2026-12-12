@@ -152,6 +152,11 @@ function PlanEditor({ plan, onClose, onSaved }) {
             <Input type="number" value={displayOrder} onChange={(e) => setDisplayOrder(e.target.value)} />
           </Field>
         </div>
+        {/* KANAF-ORD-0038 §2-4: السعر مجمَّد على موافقة كل مشترك بالتجديد التلقائي (billing/autorenew.js). */}
+        <p data-testid="plan-price-freeze-note" className="text-xs leading-6 rounded-xl px-3 py-2" style={{ background: C.amberSoft, color: C.amber }}>
+          تغيير السعر — رفعاً أو خفضاً — لا يمسّ المشتركين القائمين: من فعّل التجديد التلقائي يتجدّد بالمبلغ الذي وافق عليه
+          حتى يوقفه بنفسه. السعر الجديد للاشتراكات الجديدة وللتجديد اليدوي.
+        </p>
         <Field label="المزايا" hint="ميزة في كل سطر.">
           <Textarea rows={4} value={features} onChange={(e) => setFeatures(e.target.value)} />
         </Field>

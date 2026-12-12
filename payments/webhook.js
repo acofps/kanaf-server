@@ -7,6 +7,7 @@ import { recordRefund, issueCreditNoteDocument, releaseStaleRefundHolds } from "
 import { activateOrExtendSubscription, markPastDueIfEntitled } from "../billing/subscription.js";
 import { getBillingSettings } from "../billing/config.js";
 import { captureCardAfterPayment } from "../billing/payment-methods.js";
+import { autoConsentAfterPayment } from "../billing/checkout.js";
 import { serverError } from "../ops/http-errors.js";
 import { queueSubscriptionConfirmation } from "../notifications/subscription-confirmation.js";
 
@@ -54,6 +55,10 @@ import { queueSubscriptionConfirmation } from "../notifications/subscription-con
 function sanitizePayload(body) {
   if (!body || typeof body !== "object") return {};
   const { secret_token, ...rest } = body;
+  /* KANAF-ORD-0038: رمز البطاقة المحفوظة (data.source.token) يُخصم به بلا حضور العميل — مكانه payment_methods
+     مشفّراً وحده، لا نصّاً صريحاً في سجل الأحداث (ولا في «الحمولة الخام» في اللوحة). المعالجة الأولى تقرأ الحدث
+     الوارد نفسه لا المحفوظ؛ وإعادة التشغيل من اللوحة لا تحفظ بطاقة (لا رمز في المحفوظ). */
+  if (rest.data?.source?.token) rest.data = { ...rest.data, source: { ...rest.data.source, token: "[redacted]" } };
   return rest;
 }
 
@@ -491,6 +496,7 @@ export async function settlePaymentEvent({ eventType, body, source, webhookEvent
   if (eventType === "payment_paid" && (result.outcome === "subscription_activated" || result.outcome === "renewal_activated")) {
     const card = await captureCardAfterPayment(result.invoiceId, body?.data);
     if (card.saved) result.cardSaved = true;
+    result.autorenew = await autoConsentAfterPayment(result, card); // KANAF-ORD-0038 §3 — لا يرمي، ولا موافقة عند التجديد
   }
   /* KANAF-ORD-0035/6: بريد تأكيد الاشتراك — اشتراك جديد وحده (لا renewal_activated)، بعد تثبيت المال
      وبعد محاولة إصدار الفاتورة. لا يُنتظر ولا يرمي: فشله لا يُفشل التفعيل ولا يؤخّر الردّ.

@@ -35,3 +35,21 @@ export function paymentConfigProblems(env = process.env) {
   }
   return { blocking, warnings };
 }
+
+/* KANAF-ORD-0038 §1 — الدفع بالنموذج المضمَّن يحتاج المفتاح العلني (pk_) في المتصفح، يُسلَّم إليه في ردّ
+   create-invoice. بلا مفتاح، أو بمفتاح لا يشبه pk_، أو بوضع يخالف المفتاح السري (pk_test_ مع sk_live_ أو
+   العكس — الدفعة تُنشأ في حساب والخصم والإشعار في آخر) ← يُمنع النموذج قبل إنشاء أي فاتورة.
+   الأسماء وحدها تُسجَّل، لا القيم. */
+export function embeddedConfigProblems(env = process.env) {
+  const blocking = [];
+  const pk = env.PAYMENT_PUBLISHABLE_KEY || "";
+  const sk = env.PAYMENT_SECRET_KEY || "";
+  if (!pk) blocking.push({ name: "PAYMENT_PUBLISHABLE_KEY", why: "غائب — نموذج الدفع لا يُنشئ دفعة بلا المفتاح العلني" });
+  else if (!/^pk_(test|live)_[A-Za-z0-9]+$/.test(pk)) blocking.push({ name: "PAYMENT_PUBLISHABLE_KEY", why: "لا يبدأ بـpk_test_ أو pk_live_ — ليس مفتاحاً علنياً" });
+  else {
+    const pkMode = pk.startsWith("pk_live_") ? "live" : "test";
+    const skMode = /^sk_live_/.test(sk) ? "live" : /^sk_test_/.test(sk) ? "test" : null;
+    if (skMode && skMode !== pkMode) blocking.push({ name: "PAYMENT_PUBLISHABLE_KEY", why: `وضعه (${pkMode}) يخالف وضع PAYMENT_SECRET_KEY (${skMode})` });
+  }
+  return { blocking };
+}
