@@ -207,6 +207,8 @@ billingRouter.get("/invoices", requireAdminAuth, requirePermission("invoices:vie
 
     const limitP = pp(pageSize);
     const offsetP = pp(offset);
+    // معرّف الدفعة القابلة للاسترداد لا يُرسل إلا لمن يملك الاسترداد — لا حاجة لغيره به.
+    const canSeeRefundable = req.admin.can("payments:refund");
 
     const { rows } = await query(
       `SELECT i.id, i.zatca_invoice_number AS invoice_number, i.user_id,
@@ -219,7 +221,21 @@ billingRouter.get("/invoices", requireAdminAuth, requirePermission("invoices:vie
               st.line_items, st.period_start, st.period_end,
               i.status AS payment_status, i.provider_invoice_id, i.provider_payment_id,
               i.zatca_issued_at, i.created_at,
-              (i.pdf_data IS NOT NULL) AS has_pdf
+              (i.pdf_data IS NOT NULL) AS has_pdf,
+              /* KANAF-ORD-0035/5: الفاتورة ← الدفعة القابلة للاسترداد.
+                 payments.invoice_id رابط منطقي غير فريد إلى invoices.id: للفاتورة
+                 صفر دفعات (معلّقة) أو أكثر (محاولة فاشلة ثم ناجحة، أو دفعتان). القابلة
+                 للاسترداد بالشرط نفسه في زر المدفوعات وexecuteRefund: paid أو
+                 partially_refunded ومتبقٍّ موجب. القراءة هنا فقط؛ الاسترداد نفسه
+                 يبقى POST /payments/:id/refund كما هو. */
+              (SELECT count(*)::int FROM payments p WHERE p.invoice_id = i.id) AS payment_count,
+              (SELECT count(*)::int FROM payments p
+                WHERE p.invoice_id = i.id AND p.status IN ('paid', 'partially_refunded') AND p.amount > p.refunded_amount) AS refundable_count
+              ${canSeeRefundable ? `,
+              (SELECT json_build_object('id', p.id, 'amount', p.amount, 'refunded_amount', p.refunded_amount, 'currency', p.currency)
+                 FROM payments p
+                WHERE p.invoice_id = i.id AND p.status IN ('paid', 'partially_refunded') AND p.amount > p.refunded_amount
+                ORDER BY p.created_at, p.id LIMIT 1) AS refundable_payment` : ""}
        ${fromAndJoins}
        ORDER BY ${sortCol} ${dir} NULLS LAST, i.id DESC
        LIMIT ${limitP} OFFSET ${offsetP}`,

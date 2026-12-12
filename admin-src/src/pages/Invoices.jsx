@@ -1,8 +1,9 @@
 import React, { useState } from "react";
-import { RefreshCw, AlertTriangle, Download, Eye, X } from "lucide-react";
+import { RefreshCw, AlertTriangle, Download, Eye, X, RotateCcw } from "lucide-react";
 import { api } from "../api.js";
 import { Link, useQueryState } from "../router.js";
 import { UserLink } from "./Users.jsx";
+import { RefundModal } from "../refund.jsx";
 import { C, can, fmtDate, fmtDateTime } from "../theme.js";
 import {
   Card, PageTitle, Button, Badge, Spinner, Empty, ErrorBar, Table, Td, Pager, useAsync, Input, Select, SearchBox,
@@ -51,7 +52,7 @@ export default function Invoices({ me, toast, route = [] }) {
         ))}
       </div>
       <FilterBar f={f} tab={tab} />
-      {tab === "invoices" ? <InvoiceList f={f} toast={toast} /> : <CreditNotes f={f} />}
+      {tab === "invoices" ? <InvoiceList f={f} toast={toast} me={me} /> : <CreditNotes f={f} />}
     </div>
   );
 }
@@ -190,9 +191,43 @@ export function DocActions({ pdfUrl, label, minHeight = 36 }) {
   );
 }
 
-function InvoiceList({ f, toast }) {
+/* ------------------------------------------------------------
+   استرداد من الفاتورة — KANAF-ORD-0035/5.
+   الاسترداد مربوط بالدفعة لا بالفاتورة. الخادم يعيد لكل فاتورة عدد
+   دفعاتها وعدد القابلة للاسترداد منها (paid/partially_refunded بمتبقٍّ
+   موجب)، ولمن يملك payments:refund وحده الدفعة نفسها.
+     • صفر قابلة ← لا زر (معلّقة، فاشلة، مستردّة كلها، أو بلا دفعة).
+     • واحدة ← زر يفتح نافذة الاسترداد نفسها (../refund.jsx) على تلك الدفعة.
+     • أكثر من واحدة ← لا اختيار نيابةً عن المسؤول: رابط إلى «المالية ← المدفوعات»
+       مفلترة ببريد العميل، حيث يختار الدفعة بعينها.
+   ------------------------------------------------------------ */
+function RefundCell({ inv, canRefund, onRefund }) {
+  if (!canRefund || !(inv.refundable_count > 0)) return null;
+  if (inv.refundable_count === 1 && inv.refundable_payment) {
+    return (
+      <span data-invoice-refund={inv.id}>
+        <Button size="sm" variant="danger" onClick={() => onRefund(inv)}>
+          <RotateCcw size={12} /> استرداد
+        </Button>
+      </span>
+    );
+  }
+  return (
+    <Link to={`/billing/payments?q=${encodeURIComponent(inv.user_email || "")}`} className="text-[11px] font-bold underline" style={{ color: C.textMuted }} data-invoice-refund-many={inv.id}>
+      {inv.refundable_count} دفعات قابلة للاسترداد — من المدفوعات
+    </Link>
+  );
+}
+
+function InvoiceList({ f, toast, me }) {
   const state = useAsync(() => api.billingInvoices({ ...f.serverParams, page: f.page }), [JSON.stringify(f.serverParams), f.page]);
   const [busyId, setBusyId] = useState(null);
+  const [refundOf, setRefundOf] = useState(null);
+  const canRefund = can(me, "payments:refund");
+  const openRefund = (inv) => {
+    const p = inv.refundable_payment;
+    setRefundOf({ id: p.id, amount: p.amount, currency: p.currency, user_email: inv.user_email, refundable: Number(p.amount) - Number(p.refunded_amount || 0) });
+  };
 
   const rows = state.data?.invoices || [];
   const needs = state.data?.needsAttention || 0;
@@ -252,6 +287,9 @@ function InvoiceList({ f, toast }) {
                       </Button>
                     </div>
                   ) : <span style={{ color: C.textFaint }}>—</span>}
+                  {canRefund && inv.refundable_count > 0 && (
+                    <div className="flex justify-end mt-1.5"><RefundCell inv={inv} canRefund={canRefund} onRefund={openRefund} /></div>
+                  )}
                 </Td>
               </tr>
             ))}
@@ -259,6 +297,8 @@ function InvoiceList({ f, toast }) {
           <Pager page={state.data?.page || 1} totalPages={state.data?.totalPages || 1} total={state.data?.total} onPage={f.setPage} />
         </div>
       )}
+      {/* النافذة نفسها في المالية: المبلغ، والتأكيد، والإشعار الدائن ورقمه في الرسالة. */}
+      <RefundModal payment={refundOf} onClose={() => setRefundOf(null)} onDone={(res) => { toast(`تم الاسترداد: ${res.amount} ر.س${res.creditNoteNumber ? ` · إشعار دائن ${res.creditNoteNumber}` : ""}`); state.reload(); }} />
     </>
   );
 }
