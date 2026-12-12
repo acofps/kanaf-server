@@ -13,6 +13,7 @@ import { requireDedicatedDatabase } from "./test-support/guard.mjs"; // يجب �
  */
 requireDedicatedDatabase(import.meta.url);
 import { startSmtpSink } from "./test-support/smtp-sink.mjs";
+import { confirmationsSettled } from "./notifications/subscription-confirmation.js";
 const sink = await startSmtpSink();
 delete process.env.PAYMENT_PUBLISHABLE_KEY;
 delete process.env.AUTORENEW_ENABLED;
@@ -176,8 +177,14 @@ try {
   const pb = await payClosedMode(b1, { type: "creditcard", company: "mada", number: "4847-83XX-XXXX-4444" });
   const fpb = await footprint(b1);
   const stb = await call("GET", "/api/billing/autorenew", b1.token);
+  const toB = () => sink.inbox.filter((m) => m.to.join(",").includes(b1.email)).length;
+  // بريد تأكيد الاشتراك (ORD-0035/6) يصل عند التفعيل لا من التمريرة، وإرساله غير
+  // منتظَر — فيُنتظر استقراره ثم يُثبَّت الأساس، ولا يُعدّ إلا ما تُرسله التمريرة.
+  await confirmationsSettled(); await new Promise((r) => setTimeout(r, 50));
+  const mailsBeforeSweep = toB();
   const swb = await sweepNearEnd(b1);
-  const mailsB = sink.inbox.filter((m) => m.to.join(",").includes(b1.email)).length;
+  await confirmationsSettled(); await new Promise((r) => setTimeout(r, 50));
+  const mailsB = toB() - mailsBeforeSweep;
   M("T_autorenew_enabled", { create: { status: pb.c.status, hasCheckoutUrl: Boolean(pb.c.body.checkoutUrl) }, webhook: pb.w?.status, outcome: pb.w?.outcome?.outcome, autorenew: pb.w?.outcome?.autorenew,
     footprint: fpb, account: stb.body, sweep: swb, mailsToMember: mailsB });
   ok("ط1 AUTORENEW_ENABLED=1 بلا مفتاح علني: الدفع المستضاف يفعّل، وصفر بطاقات وصفر موافقات وصفر سجلّ ورقة",
