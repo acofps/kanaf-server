@@ -19,6 +19,11 @@ const RESEND_COOLDOWN_SECONDS = 60;
 const MAX_SENDS_PER_HOUR = 5;
 const BCRYPT_ROUNDS = 10; // lower than the password cost: this is checked on a hot path and dies in 10 minutes
 
+/* KANAF-ORD-0048 §2 (A3/A4/A5) — «رمز طُعم» لبريد لا رمز حيّاً له. تجزئةُ سلسلة عشوائية من 64
+   حرفاً ست عشرياً تُحسب مرة عند الإقلاع وبالكلفة نفسها؛ checkCode لا يقبل إلا أرقاماً 4–8،
+   فلا يطابقها رمزٌ مُدخل أبداً — فلا يُثبت طُعمٌ بريداً ولا يعيد تعيين كلمة مرور. */
+const DECOY_CODE_HASH = bcrypt.hashSync(crypto.randomBytes(32).toString("hex"), BCRYPT_ROUNDS);
+
 export function normalizeEmail(email) {
   return String(email || "").trim().toLowerCase();
 }
@@ -67,7 +72,7 @@ export async function checkSendRate(email, purpose = "signup") {
        max(created_at) AS last_sent,
        count(*) FILTER (WHERE created_at > now() - interval '1 hour')::int AS sent_last_hour
      FROM email_verification_codes
-     WHERE LOWER(email) = $1 AND purpose = $2`,
+     WHERE LOWER(email) = $1 AND purpose = $2 AND NOT is_decoy`,
     [normalized, purpose]
   );
 
@@ -97,7 +102,7 @@ export async function checkSendRate(email, purpose = "signup") {
  * the newest code ever works — otherwise requesting a resend would
  * widen the guessing surface instead of replacing it.
  */
-export async function issueCode(email, purpose = "signup") {
+export async function issueCode(email, purpose = "signup", claim = null, { consumed = false } = {}) {
   const normalized = normalizeEmail(email);
   const code = generateCode();
   const codeHash = await bcrypt.hash(code, BCRYPT_ROUNDS);
@@ -109,10 +114,15 @@ export async function issueCode(email, purpose = "signup") {
     [normalized, purpose]
   );
 
+  /* KANAF-ORD-0042 §1: رمز «التسجيل» يحمل كلمة المرور (مجزّأة) والاسم اللذين طُلب بهما —
+     claim = { passwordHash, name }. ولا يُقبل إلا مع كلمة المرور نفسها (checkCode: confirm). */
+  /* KANAF-ORD-0048 §2: consumed = سجلّ «إرسال» بلا رمز صالح — حين يُرسل إشعار بلا رمز (تسجيل
+     ببريد مؤكَّد) أو لا يُرسل شيء (إعادة إرسال لبريد مؤكَّد أو غير مسجَّل). العمل نفسه (تجزئة
+     وكتابة) والصف نفسه في حساب معدّل الإرسال، فلا يختلف الزمن ولا التهدئة عن رمز حقيقي. */
   await query(
-    `INSERT INTO email_verification_codes (email, code_hash, purpose, expires_at)
-     VALUES ($1, $2, $3, $4)`,
-    [normalized, codeHash, purpose, expiresAt.toISOString()]
+    `INSERT INTO email_verification_codes (email, code_hash, purpose, expires_at, claim_password_hash, claim_name, consumed_at)
+     VALUES ($1, $2, $3, $4, $5, $6, CASE WHEN $7::boolean THEN now() END)`,
+    [normalized, codeHash, purpose, expiresAt.toISOString(), claim?.passwordHash || null, claim?.name || null, consumed]
   );
 
   return { code, expiresAt, ttlMinutes: CODE_TTL_MINUTES };
@@ -120,11 +130,14 @@ export async function issueCode(email, purpose = "signup") {
 
 /**
  * Checks a submitted code. Returns { ok } or { ok: false, reason }
- * where reason is one of: no_code, expired, too_many_attempts,
- * incorrect. A wrong guess increments the counter; hitting the cap
+ * where reason is one of: expired, too_many_attempts, incorrect.
+ * (KANAF-ORD-0048 §2: no_code is gone — an address with no live code
+ * gets a decoy code below, so it answers exactly as one with a code.) A wrong guess increments the counter; hitting the cap
  * kills the code outright so the user must request a new one.
+ * With `confirm`, a correct code also needs confirm(entry) to be true;
+ * otherwise reason is password_mismatch and the code stays live.
  */
-export async function checkCode(email, submittedCode, purpose = "signup") {
+export async function checkCode(email, submittedCode, purpose = "signup", { confirm } = {}) {
   const normalized = normalizeEmail(email);
 
   if (!submittedCode || !/^\d{4,8}$/.test(String(submittedCode).trim())) {
@@ -132,7 +145,7 @@ export async function checkCode(email, submittedCode, purpose = "signup") {
   }
 
   const { rows } = await query(
-    `SELECT id, code_hash, attempts, expires_at
+    `SELECT id, code_hash, attempts, expires_at, claim_password_hash, claim_name, is_decoy
      FROM email_verification_codes
      WHERE LOWER(email) = $1 AND purpose = $2 AND consumed_at IS NULL
      ORDER BY created_at DESC
@@ -140,8 +153,20 @@ export async function checkCode(email, submittedCode, purpose = "signup") {
     [normalized, purpose]
   );
 
-  const entry = rows[0];
-  if (!entry) return { ok: false, reason: "no_code" };
+  /* KANAF-ORD-0048 §2 (A3/A4/A5): كان «لا رمز» يُجاب no_code فوراً، و«رمز خاطئ» incorrect مع
+     attemptsLeft بعد مقارنة bcrypt — فرمز خاطئ بعد forgot-password يكشف أن البريد حساب مؤكَّد،
+     وبعد resend-code أنه حساب غير مؤكَّد. الآن بريدٌ بلا رمز حيّ يُعطى طُعماً حيّاً بالمدة
+     والمحاولات نفسها، فيمرّ بالمقارنة والعدّاد والانتهاء نفسها حرفاً وزمناً. */
+  let entry = rows[0];
+  if (!entry) {
+    const { rows: decoy } = await query(
+      `INSERT INTO email_verification_codes (email, code_hash, purpose, expires_at, is_decoy)
+       VALUES ($1, $2, $3, now() + make_interval(mins => $4), true)
+       RETURNING id, code_hash, attempts, expires_at, claim_password_hash, claim_name, is_decoy`,
+      [normalized, DECOY_CODE_HASH, purpose, CODE_TTL_MINUTES]
+    );
+    entry = decoy[0];
+  }
 
   if (new Date(entry.expires_at) < new Date()) {
     await query(`UPDATE email_verification_codes SET consumed_at = now() WHERE id = $1`, [entry.id]);
@@ -153,7 +178,8 @@ export async function checkCode(email, submittedCode, purpose = "signup") {
     return { ok: false, reason: "too_many_attempts" };
   }
 
-  const matches = await bcrypt.compare(String(submittedCode).trim(), entry.code_hash);
+  // الطُّعم لا يطابق أصلاً (تجزئة سلسلة غير رقمية)؛ والشرط حارس ثانٍ لا يغيّر الزمن.
+  const matches = (await bcrypt.compare(String(submittedCode).trim(), entry.code_hash)) && !entry.is_decoy;
 
   if (!matches) {
     const { rows: updated } = await query(
@@ -168,8 +194,15 @@ export async function checkCode(email, submittedCode, purpose = "signup") {
     return { ok: false, reason: "incorrect", attemptsLeft: MAX_ATTEMPTS - attempts };
   }
 
+  /* KANAF-ORD-0042 §1: رمز صحيح لا يكفي وحده حين يشترط المستدعي شرطاً ثانياً (كلمة المرور
+     التي طُلب بها الرمز). يُسأل الشرط قبل الاستهلاك: إن لم يتحقق بقي الرمز حيّاً ولم تُحسب
+     محاولة — فلا مساس بعدّاد المحاولات ولا بمدة الرمز. ولا يبلغ هذا الفرعَ إلا حاملُ الرمز. */
+  if (confirm && !(await confirm(entry))) {
+    return { ok: false, reason: "password_mismatch" };
+  }
+
   await query(`UPDATE email_verification_codes SET consumed_at = now() WHERE id = $1`, [entry.id]);
-  return { ok: true };
+  return { ok: true, entry };
 }
 
 export const CODE_CONSTANTS = {

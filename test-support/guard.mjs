@@ -110,6 +110,9 @@ process.env.NODE_ENV = "test";
 process.env.PAYMENT_SECRET_KEY = process.env.PAYMENT_SECRET_KEY || "sk_test_guarded_fake";
 process.env.PAYMENT_WEBHOOK_SECRET = process.env.PAYMENT_WEBHOOK_SECRET || "guarded-test-webhook-secret";
 process.env.DB_SSL = "false";
+/* KANAF-ORD-0047: الإقلاع يرحّل القاعدة قبل الإصغاء، وفشله ينهي العملية. ملف اختبار يستورد
+   index.js لا يرحّل قاعدته (القالب مرحَّل سلفاً) — test-72 يختبر migrateOnBoot مباشرةً. */
+process.env.BOOT_MIGRATIONS = "0";
 
 /* ---------- 4) و 5) الهوية الفعلية بقراءة فقط (متزامن) ---------- */
 function probe(url, expectSuper, label) {

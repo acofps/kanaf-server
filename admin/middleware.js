@@ -24,7 +24,7 @@ import { serverError } from "../ops/http-errors.js";
    نفسه لا على إسناد دوره.
    ------------------------------------------------------------ */
 const EFFECTIVE_ADMIN_SQL = `
-  SELECT au.id, au.name, au.email, au.active, au.page_grants,
+  SELECT au.id, au.name, au.email, au.active, au.page_grants, au.sessions_valid_from,
          COALESCE(ra.role, au.role) AS role,
          au.role                    AS base_role,
          ra.role                    AS assigned_role
@@ -34,6 +34,15 @@ const EFFECTIVE_ADMIN_SQL = `
 
 /** يقرأ الدور الفعلي وحالة الحساب. يُصدّر لأن مسارات المصادقة
     تحتاجه أيضاً (تسجيل الدخول، تجديد الرمز، /auth/me). */
+/* KANAF-ORD-0046 (R4) — حدّ الجلسات. sessions_valid_from يُضبط = now() مع كل كتابة
+   لـ password_hash (الترحيلة 033). رمز iat فيه أقدم من الحدّ يُرفض؛ ورمز أُصدر في
+   الثانية نفسها يُقبل (iat بالثواني) تفادياً للقطع بتقريب الثانية. NULL = لا حدّ.
+   يُستعمل في موضعين: هنا لرمز الدخول، وفي POST /admin/auth/refresh لرمز التجديد. */
+export function issuedBeforeCutoff(payload, admin) {
+  return Boolean(admin.sessions_valid_from)
+    && payload.iat < Math.floor(new Date(admin.sessions_valid_from).getTime() / 1000);
+}
+
 export async function loadEffectiveAdmin(adminId) {
   const { rows } = await query(EFFECTIVE_ADMIN_SQL, [adminId]);
   return rows[0] || null;
@@ -89,6 +98,8 @@ export async function requireAdminAuth(req, res, next) {
     if (!admin) return res.status(401).json({ error: "account_not_found" });
     // عُطِّل بعد إصدار الرمز — يسري الآن لا بعد انتهاء الرمز.
     if (!admin.active) return res.status(401).json({ error: "account_inactive" });
+    // KANAF-ORD-0046 (R4): رمز أُصدر قبل آخر تغيير لكلمة المرور لا يُقبل.
+    if (issuedBeforeCutoff(payload, admin)) return res.status(401).json({ error: "session_expired" });
 
     /* دور لا تعرفه المصفوفة — قيمة أُدخلت يدوياً في القاعدة مثلاً.
        يُرفض بدل أن يُعامل كدور بلا صلاحيات: حساب يعمل بلا أي

@@ -11,6 +11,8 @@ import { ADMIN_MIN_PASSWORD_LENGTH } from "./admin/password-rule.js";
 import { subscribersRouter } from "./admin/subscribers.js";
 import { recordError } from "./ops/error-log.js";
 import { systemErrorsRouter } from "./admin/system-errors.js";
+import { sanadReportsAdminRouter } from "./admin/sanad-reports.js"; // KANAF-ORD-0042 §2
+import { sanadReportsRouter } from "./userdata/sanad-reports.js"; // KANAF-ORD-0042 §2
 import { membersRouter } from "./admin/members.js";
 import { messageCatalogRouter } from "./admin/message-catalog.js";
 import { adminAutorenewRouter } from "./admin/autorenew.js";
@@ -18,9 +20,10 @@ import { autoReasonMiddleware } from "./admin/auto-reason.js";
 import { autorenewRouter } from "./billing/autorenew-routes.js";
 import { paymentsRouter } from "./payments/routes.js";
 import { authRouter } from "./auth/routes.js";
+import { verifyAccessToken } from "./auth/tokens.js";
 import { sendEmail, verifySmtpConnection } from "./mail/send.js";
 import { query, withTransaction } from "./db/pool.js";
-import { runMigrations, migrationStatus } from "./db/migrate.js";
+import { runMigrations, migrationStatus, migrateOnBoot } from "./db/migrate.js";
 import { verifyUnsubscribeToken } from "./notifications/unsubscribe.js";
 import { hashPassword } from "./admin/auth.js";
 import { verifyRenderer, closeBrowser } from "./invoicing/render.js";
@@ -253,10 +256,14 @@ app.use(
     max: 600,
     standardHeaders: true,
     legacyHeaders: false,
+    /* KANAF-ORD-0040: كان المفتاح أول 20 حرفاً من الرمز — وهي ترويسة JWT الثابتة لكل
+       المستخدمين، فصاروا سلة واحدة يملؤها مجهول برمز مزوَّر. المفتاح الآن معرّف المستخدم من
+       رمز موثَّق التوقيع والصلاحية؛ وما سواه (لا رمز، مزوَّر، منتهٍ) يُعدّ على العنوان. */
     keyGenerator: (req) => {
       const h = req.headers.authorization || "";
-      // بصمة الرمز لا الرمز نفسه — لا يُسجَّل سر في ذاكرة المحدِّد.
-      if (h.startsWith("Bearer ")) return `t:${h.slice(7, 27)}`;
+      if (h.startsWith("Bearer ")) {
+        try { return `u:${verifyAccessToken(h.slice(7)).sub}`; } catch { /* يُعدّ على العنوان */ }
+      }
       return req.ip;
     },
   })
@@ -415,10 +422,15 @@ function containsCrisisSignal(text = "") {
   const norm = normalizeArabic(normalizeContent(text));
   if (!norm.trim()) return false;
   if (CRISIS_PATTERNS_NORMALIZED.some((p) => norm.includes(p))) return true;
+  /* KANAF-ORD-0040: كانت تبني words.slice(i).join("") لكل كلمة — عمل تربيعي جمّد الخادم كله
+     قرابة دقيقة لطلب مجهول واحد بحجم الجسم المسموح. النص المضغوط يُحسب مرة واحدة، و«ذيل الكلمة i»
+     هو بالضبط compact من موضع بدايتها؛ فـstartsWith(p, offset) يعطي النتيجة نفسها حرفاً. */
   const words = norm.trim().split(" ");
+  const compact = words.join("");
+  let offset = 0;
   for (let i = 0; i < words.length; i++) {
-    const tail = words.slice(i).join("");
-    if (CRISIS_PATTERNS_COMPACT.some((p) => tail.startsWith(p))) return true;
+    if (CRISIS_PATTERNS_COMPACT.some((p) => compact.startsWith(p, offset))) return true;
+    offset += words[i].length;
   }
   return false;
 }
@@ -845,6 +857,7 @@ app.use("/api", pushPublicKeyRouter);
 app.use("/api/me", userDataRouter);
 // خطة الأمان ودائرة الدعم وطلب الحذف والتصدير — KANAF-ORD-0001 R15-01/02/03
 app.use("/api/me", userAccountRouter);
+app.use("/api/me", sanadReportsRouter); // KANAF-ORD-0042 §2 — بلاغ «إجابة غير آمنة» من سند
 
 /* ---------------------------------------------------------
    GET /api/support-info — البيانات المعلنة التي يعرضها التطبيق.
@@ -1015,6 +1028,7 @@ app.use("/admin", integrationsRouter); // KANAF-ORD-0008 §7 — اعتمادا�
 app.use("/admin", userEditRouter); // KANAF-ORD-0013 §4.3 — تعديل ملف العميل
 app.use("/admin", subscribersRouter); // KANAF-ORD-0013 §6 — الاشتراكات
 app.use("/admin", systemErrorsRouter); // KANAF-ORD-0013 §11 — سجلّ أخطاء النظام
+app.use("/admin", sanadReportsAdminRouter); // KANAF-ORD-0042 §2 — بلاغات سند (للمالك)
 app.use("/admin", membersRouter); // KANAF-ORD-0013 §8 — الأعضاء الملغون
 app.use("/admin", messageCatalogRouter); // KANAF-ORD-0013 §9 — محتوى الإشعارات وقوالبها
 app.use("/admin", adminAutorenewRouter); // KANAF-ORD-0013 §7.8 — التجديد التلقائي (عرض وإيقاف)
@@ -1067,7 +1081,7 @@ app.post("/api/setup/create-first-admin", async (req, res) => {
 
     const passwordHash = await hashPassword(password);
     const { rows } = await query(
-      `INSERT INTO admin_users (name, email, password_hash, role) VALUES ($1, $2, $3, 'owner')
+      `INSERT INTO admin_users (name, email, password_hash, role, sessions_valid_from) VALUES ($1, $2, $3, 'owner', now())
        RETURNING id, name, email, role`,
       [name.trim(), email.trim().toLowerCase(), passwordHash]
     );
@@ -1166,6 +1180,7 @@ app.use((err, req, res, next) => {
 });
 
 const PORT = process.env.PORT || 3001;
+await migrateOnBoot();
 const server = app.listen(PORT, async () => {
   console.log(`Kanaf backend running on port ${PORT}`);
   // Surfaces a broken mail config in the deploy logs rather than on a

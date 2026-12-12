@@ -86,21 +86,22 @@ async function run() {
   log(["unverified login -> 403 email_not_verified", r.status === 403 && r.body.error === "email_not_verified", JSON.stringify(r.body)]);
 
   // 3. Wrong code increments attempts, doesn't verify
-  r = await post("/verify-email", { email: EMAIL, code: "000000" });
+  r = await post("/verify-email", { email: EMAIL, code: "000000", password: PASSWORD });
   log(["wrong code rejected", r.status === 400 && r.body.error === "incorrect", JSON.stringify(r.body)]);
   log(["attemptsLeft reported", r.body.attemptsLeft === 4, String(r.body.attemptsLeft)]);
 
   // 4. Correct code verifies and returns a session
   const code = lastCodeFor("sara.test@example.com");
   log(["code captured from outgoing mail", Boolean(code), String(code)]);
-  r = await post("/verify-email", { email: EMAIL, code });
+  r = await post("/verify-email", { email: EMAIL, code, password: PASSWORD });
   const session = r.body;
   log(["verify returns 200 + tokens", r.status === 200 && !!session.accessToken && !!session.refreshToken, JSON.stringify(r.body).slice(0, 120)]);
   log(["user marked verified", session.user?.emailVerified === true]);
 
   // 5. Code can't be replayed
-  r = await post("/verify-email", { email: EMAIL, code });
-  log(["code is single-use", r.status === 400 && r.body.error === "no_code", JSON.stringify(r.body)]);
+  r = await post("/verify-email", { email: EMAIL, code, password: PASSWORD });
+  // KANAF-ORD-0048 §2: no_code لم يعد يُرَد (كان يميّز «لا رمز» عن «رمز خاطئ» فيكشف الوجود) — الرمز المستعمل يُرفض كأي رمز خاطئ.
+  log(["code is single-use", r.status === 400 && r.body.error === "incorrect", JSON.stringify(r.body)]);
 
   // 6. Login now works
   r = await post("/login", { email: "SARA.TEST@EXAMPLE.COM", password: PASSWORD });
@@ -138,6 +139,9 @@ async function run() {
   log(["revoked token can't refresh", r.status === 401]);
 
   // 12. Duplicate registration doesn't reveal the account
+  // KANAF-ORD-0048 §2: a verified address now goes through the same send cooldown as any other
+  // (a second register within 60s answers 429 for every address alike) — step past it here.
+  await query(`UPDATE email_verification_codes SET created_at = created_at - interval '2 minutes' WHERE LOWER(email) = LOWER($1)`, [EMAIL]);
   r = await post("/register", {
     name: "شخص آخر", email: EMAIL, password: "another-password-1",
     confirmedAdult: true, agreedPolicy: true,

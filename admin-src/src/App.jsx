@@ -2,10 +2,10 @@ import React, { useEffect, useLayoutEffect, useState, useCallback } from "react"
 import {
   LayoutDashboard, Users as UsersIcon, Mail, BookOpen, Bell, CreditCard,
   FileText, UserCog, ScrollText, LogOut, Menu, X,
-  SlidersHorizontal, History, Wallet, Sun, Moon, Send, ShoppingCart, TicketPercent, Plug, BadgeCheck, Bug, UserMinus, LayoutTemplate,
+  SlidersHorizontal, History, Wallet, Sun, Moon, Send, ShoppingCart, TicketPercent, Plug, BadgeCheck, Bug, UserMinus, LayoutTemplate, Flag,
 } from "lucide-react";
 import { api } from "./api.js";
-import { C, ROLE_LABEL, canAny, sectionTone, readTheme, applyTheme } from "./theme.js";
+import { C, ROLE_LABEL, can, canAny, sectionTone, readTheme, applyTheme } from "./theme.js";
 import { Spinner } from "./ui.jsx";
 import { Link, navigate, useSegments } from "./router.js";
 
@@ -31,6 +31,7 @@ import Subscribers from "./pages/Subscribers.jsx";
 import SystemErrors from "./pages/SystemErrors.jsx";
 import Templates from "./pages/Templates.jsx";
 import CancelledMembers from "./pages/CancelledMembers.jsx";
+import SanadReports from "./pages/SanadReports.jsx";
 
 /* ============================================================
    هيكل اللوحة.
@@ -71,6 +72,7 @@ const SECTIONS = [
   { key: "plans",        group: "ops",   label: "الباقات",        icon: CreditCard,        perms: ["plans:view"] },
   { key: "subscribers",  group: "ops",   label: "الاشتراكات",     icon: BadgeCheck,        perms: ["subscriptions:view"] }, // KANAF-ORD-0013 §6
   { key: "cancelled-members", group: "watch", label: "الأعضاء الملغون", icon: UserMinus,      perms: ["members:view_cancelled"] }, // KANAF-ORD-0013 §8
+  { key: "sanad-reports", group: "watch", label: "بلاغات سند",    icon: Flag,              perms: ["sanad_reports:view"] }, // KANAF-ORD-0042 §2 — للمالك
   { key: "discounts",    group: "ops",   label: "أكواد الخصم",    icon: TicketPercent,     perms: ["discounts:view"] },
   { key: "invoices",     group: "ops",   label: "الفواتير",       icon: FileText,          perms: ["invoices:view", "credit_notes:view"] },
   // KANAF-ORD-0001 R15-09 — الشاشات المالية التي كانت مبنية في الخادم بلا واجهة
@@ -145,6 +147,19 @@ export default function App() {
 
   const allowed = SECTIONS.filter((s) => canAny(me, s.perms));
 
+  /* KANAF-ORD-0042 §2: بلاغ سلامة لا يفتحه أحد هو العطل نفسه طبقةً أعمق — فعدد ما لم
+     يُراجَع يظهر شارةً بجانب «بلاغات سند» في القائمة، ويُحدَّث مع كل تنقّل وبعد «رُوجع». */
+  const [sanadOpen, setSanadOpen] = useState(0);
+  const canSanad = Boolean(me) && can(me, "sanad_reports:view");
+  useEffect(() => {
+    if (!canSanad) return undefined;
+    let live = true;
+    const load = () => api.sanadReportsSummary().then((r) => { if (live) setSanadOpen(r.open || 0); }).catch(() => {});
+    load();
+    window.addEventListener("tanfs-admin-sanad-reports-changed", load);
+    return () => { live = false; window.removeEventListener("tanfs-admin-sanad-reports-changed", load); };
+  }, [canSanad, section]);
+
   /* قسم غير معروف أو خارج الصلاحية: إلى أول مسموح، بلا إضافة إلى سجلّ «رجوع». */
   useEffect(() => {
     if (me && !allowed.some((s) => s.key === section)) navigate(`/${allowed[0]?.key || "overview"}`, { replace: true });
@@ -193,6 +208,7 @@ export default function App() {
     errors: SystemErrors,
     templates: Templates,
     "cancelled-members": CancelledMembers,
+    "sanad-reports": SanadReports,
     invoices: Invoices,
     billing: Billing,
     settings: SettingsPage,
@@ -254,6 +270,10 @@ export default function App() {
                             <Icon size={16} strokeWidth={1.75} color={tone.fg} />
                           </span>
                           {s.label}
+                          {s.key === "sanad-reports" && sanadOpen > 0 && (
+                            <span data-testid="sanad-open-badge" className="mr-auto text-[10px] font-bold px-1.5 py-0.5 rounded-full"
+                              style={{ background: C.crisisSoft, color: C.crisis }} aria-label={`${sanadOpen} بلاغ لم يُراجَع`}>{sanadOpen}</span>
+                          )}
                         </Link>
                       );
                     })}

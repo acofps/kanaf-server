@@ -213,8 +213,8 @@ adminAccountsRouter.post(
 
       const created = await withTransaction(async (client) => {
         const { rows } = await client.query(
-          `INSERT INTO admin_users (name, email, password_hash, role, active)
-           VALUES ($1, $2, $3, $4, false)
+          `INSERT INTO admin_users (name, email, password_hash, role, active, sessions_valid_from)
+           VALUES ($1, $2, $3, $4, false, now())
            RETURNING id, name, email, created_at`,
           [name.trim(), cleanEmail, await unusablePasswordHash(), baseRoleFor(role)]
         );
@@ -317,8 +317,8 @@ adminAccountsRouter.post("/admin-users/direct", requireAdminAuth, requirePermiss
 
     const created = await withTransaction(async (client) => {
       const { rows } = await client.query(
-        `INSERT INTO admin_users (name, email, password_hash, role, active, phone, page_grants)
-         VALUES ($1, $2, $3, $4, true, $5, $6) RETURNING id, name, email, phone, page_grants, created_at`,
+        `INSERT INTO admin_users (name, email, password_hash, role, active, phone, page_grants, sessions_valid_from)
+         VALUES ($1, $2, $3, $4, true, $5, $6, now()) RETURNING id, name, email, phone, page_grants, created_at`,
         [name, email, await hashPassword(b.password), baseRoleFor(role), phone, pages]);
       await writeRole(client, { adminUserId: rows[0].id, role, assignedBy: req.admin.id, note: reason });
       return rows[0];
@@ -536,6 +536,15 @@ adminAccountsRouter.patch(
         if (active !== undefined) {
           await client.query(`UPDATE admin_users SET active = $2 WHERE id = $1`, [target.id, !!active]);
         }
+        /* KANAF-ORD-0046 (R3): التعطيل يُبطل كل رابط إعداد لم يُستعمل لهذا الحساب، في
+           المعاملة نفسها وتحت قفل صفّ المشرف المأخوذ أعلاه — وإلا فتحُ دعوة قديمة
+           (صدرت والحساب نشط) يعيده نشطاً وينقض التعطيل. التفعيل لا يمسّ الرموز. */
+        if (active === false) {
+          await client.query(
+            `UPDATE admin_setup_tokens SET used_at = now() WHERE admin_user_id = $1 AND used_at IS NULL`,
+            [target.id]
+          );
+        }
 
         const { rows: after } = await client.query(
           `SELECT au.id, au.name, au.email, au.active, COALESCE(ra.role, au.role) AS role
@@ -626,14 +635,25 @@ adminAccountsRouter.post("/setup/accept", setupLimiter, async (req, res) => {
     const passwordHash = await hashPassword(String(password));
 
     const result = await withTransaction(async (client) => {
-      /* القفل على صف الرمز يجعل «لمرة واحدة» صحيحاً تحت التزامن:
-         بدونه يقدر طلبان بنفس الرمز أن يمرّا معاً من فحص used_at
-         قبل أن يكتب أحدهما. */
+      /* KANAF-ORD-0046 (R3) — ترتيب الأقفال: صفّ المشرف أولاً ثم صفّ الرمز، كما
+         تفعل معاملة التعطيل (PATCH أعلاه: FOR UPDATE OF au ثم إبطال الرموز).
+         ترتيب واحد على الصفّين = لا جمود، والتعطيل والاسترداد يتسلسلان: إن سبق
+         التعطيل رأى الاسترداد الرمز مُبطَلاً؛ وإن سبق الاسترداد أبطل التعطيل ما بقي.
+         1) قراءة الرمز بلا قفل لمعرفة صاحبه وحده. */
+      const { rows: peek } = await client.query(
+        `SELECT admin_user_id FROM admin_setup_tokens WHERE token_hash = $1`,
+        [sha256(token)]
+      );
+      if (!peek[0]) throw httpError(400, "invalid_or_expired_token");
+      // 2) قفل صفّ المشرف.
+      await client.query(`SELECT id, active FROM admin_users WHERE id = $1 FOR UPDATE`, [peek[0].admin_user_id]);
+      /* 3) إعادة قراءة الرمز بقفله والتحقق تحت القفل. هذا ما يحفظ «لمرة واحدة»:
+         استردادان متزامنان يتسلسلان على صفّ المشرف، فيرى الثاني used_at مكتوباً. */
       const { rows } = await client.query(
         `SELECT id, admin_user_id, purpose FROM admin_setup_tokens
-          WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
+          WHERE token_hash = $1 AND admin_user_id = $2 AND used_at IS NULL AND expires_at > now()
           FOR UPDATE`,
-        [sha256(token)]
+        [sha256(token), peek[0].admin_user_id]
       );
       const row = rows[0];
       if (!row) throw httpError(400, "invalid_or_expired_token");
@@ -645,12 +665,12 @@ adminAccountsRouter.post("/setup/accept", setupLimiter, async (req, res) => {
          التعطيل قابلاً للنقض ممّن عُطِّل. */
       if (row.purpose === "invite") {
         await client.query(
-          `UPDATE admin_users SET password_hash = $2, active = true WHERE id = $1`,
+          `UPDATE admin_users SET password_hash = $2, active = true, sessions_valid_from = now() WHERE id = $1`,
           [row.admin_user_id, passwordHash]
         );
       } else {
         await client.query(
-          `UPDATE admin_users SET password_hash = $2 WHERE id = $1`,
+          `UPDATE admin_users SET password_hash = $2, sessions_valid_from = now() WHERE id = $1`,
           [row.admin_user_id, passwordHash]
         );
       }

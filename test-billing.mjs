@@ -157,7 +157,7 @@ async function makeUser(name, email, password = "Kanaf-Test-2026-a") {
   await post("/api/auth/register", { name, email, password, confirmedAdult: true, agreedPolicy: true });
   const entry = [...sentMail].reverse().find((m) => m.toLowerCase().includes(email.toLowerCase()));
   const code = /(\d{6})/.exec(entry)[1];
-  const r = await post("/api/auth/verify-email", { email, code });
+  const r = await post("/api/auth/verify-email", { email, code, password });
   const { rows } = await query(`SELECT id FROM users WHERE LOWER(email) = $1`, [email.toLowerCase()]);
   return { id: rows[0].id, email, token: r.body.accessToken, refreshToken: r.body.refreshToken };
 }

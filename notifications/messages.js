@@ -111,6 +111,29 @@ const PASSWORD_SET_BY_SUPPORT = `أهلاً {{name}}،
 
 فريق تنفس بحرية`;
 
+/* KANAF-ORD-0035/6: تأكيد اشتراك جديد مع الفاتورة. رسالة خدمة (لا رابط إلغاء اشتراك).
+   تُرسل عند subscription_activated وحده، لا عند التجديد. {{invoice_note}} يكتبه الخادم:
+   «مرفقة بهذه الرسالة» حين يُرفق الملف فعلاً، وإلا الإحالة إلى التطبيق — فلا يعد النص بمرفق غائب.
+   النصّ أقرّه المالك — KANAF-ORD-0044. */
+const SUBSCRIPTION_CONFIRMED = `أهلاً {{name}}،
+
+تمّ تفعيل اشتراكك في «{{plan}}». شكراً لثقتك بنا.
+
+تفاصيل اشتراكك:
+الباقة: {{plan}}
+المبلغ المدفوع: {{amount}}
+يبدأ: {{start_date}}
+ينتهي: {{end_date}}
+رقم الفاتورة: {{invoice_number}}
+
+{{invoice_note}}
+
+تقدر تشوف حالة اشتراكك في أي وقت من «حسابي» في التطبيق.
+ولو عندك أي استفسار، رد على هذه الرسالة.
+
+فريق تنفس بحرية
+tanfs.net`;
+
 /** السجلّ. audience: member (عضو) أو staff (موظف). push/in_app يستعملان subject عنواناً وbody نصاً. */
 export const MESSAGES = {
   email_verification: { label: "كود التحقق من البريد", audience: "member", allowed: ["email"], required: ["email"], defaults: ["email"], subject: "كود التحقق — تنفس بحرية", body: VERIFY, vars: ["name", "code", "minutes"], must: ["code"], sample: { name: "سارة", code: "482913", minutes: 10 } },
@@ -124,6 +147,7 @@ export const MESSAGES = {
   renewal_failed: { label: "فشل التجديد التلقائي", audience: "member", allowed: ["email", "in_app", "push", "whatsapp", "sms"], required: ["email"], defaults: ["email", "in_app"], subject: "تعذّر تجديد اشتراكك — تنفس بحرية", body: RENEWAL_FAILED, vars: ["name", "plan", "card_last4", "next_attempt"], must: [], sample: { name: "سارة", plan: "الباقة الشهرية", card_last4: "4242", next_attempt: "2026-12-22" } },
   password_set_by_support: { label: "تغيير كلمة المرور من الدعم", audience: "member", allowed: ["email"], required: ["email"], defaults: ["email"], subject: "تغيّرت كلمة مرور حسابك — تنفس بحرية", body: PASSWORD_SET_BY_SUPPORT, vars: ["name"], must: [], sample: { name: "سارة" } },
   renewal_stopped: { label: "توقّف التجديد التلقائي", audience: "member", allowed: ["email", "in_app", "push", "whatsapp", "sms"], required: ["email"], defaults: ["email", "in_app"], subject: "توقّف التجديد التلقائي — تنفس بحرية", body: RENEWAL_STOPPED, vars: ["name", "plan"], must: [], sample: { name: "سارة", plan: "الباقة الشهرية" } },
+  subscription_confirmed: { label: "تأكيد الاشتراك مع الفاتورة", audience: "member", allowed: ["email", "in_app"], required: ["email"], defaults: ["email"], subject: "تأكيد اشتراكك — تنفس بحرية", body: SUBSCRIPTION_CONFIRMED, vars: ["name", "plan", "amount", "start_date", "end_date", "invoice_number", "invoice_note"], must: ["invoice_number"], sample: { name: "سارة", plan: "الباقة الشهرية", amount: "29.00 ر.س", start_date: "2026-12-10", end_date: "2027-01-09", invoice_number: "TNFS-INV-000042", invoice_note: "فاتورتك الضريبية مرفقة بهذه الرسالة (PDF)، وتجدها أيضاً في التطبيق: «حسابي» ← «الفواتير»." } },
 };
 
 const PH = /\{\{\s*([a-z][a-z0-9_]*)\s*\}\}/g;

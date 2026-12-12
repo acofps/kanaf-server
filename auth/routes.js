@@ -13,6 +13,8 @@ import {
 } from "./codes.js";
 import { requireUserAuth } from "./middleware.js";
 import { serverError } from "../ops/http-errors.js";
+import { recordError } from "../ops/error-log.js";
+import crypto from "crypto";
 
 export const authRouter = express.Router();
 
@@ -149,16 +151,18 @@ authRouter.post("/register", async (req, res) => {
       if (existing) {
         // An unverified account is a claim on the address, not
         // ownership of it — nobody has proven they can read this
-        // inbox. Overwriting it lets someone who typo'd their
-        // password on the first attempt simply try again, instead of
-        // permanently locking themselves out of their own address.
-        await client.query(
-          `UPDATE users
-           SET name = $1, password_hash = $2, confirmed_adult = true,
-               agreed_policy_at = now(), updated_at = now()
-           WHERE id = $3`,
-          [cleanName, passwordHash, existing.id]
-        );
+        // inbox. So a second registration still gets its own code
+        // (whoever typo'd their password on the first attempt can
+        // simply try again), but it no longer writes over the row.
+        //
+        // KANAF-ORD-0042 §1 (A1): this used to overwrite name and
+        // password_hash here. Then the address owner, holding a code
+        // that arrived after someone else's registration, verified an
+        // account whose password the other person had chosen. Now the
+        // new password travels WITH the code it was sent with
+        // (issueCode claim below), and only becomes the account's
+        // password when that code is presented together with it
+        // (verify-email). The row is left as the first claim left it.
         return { kind: "created", userId: existing.id };
       }
 
@@ -175,12 +179,23 @@ authRouter.post("/register", async (req, res) => {
       if (REVEAL_EXISTING_ACCOUNTS) {
         return res.status(409).json({ error: "email_already_registered" });
       }
-      // Mail failure here must not change the response shape, or the
-      // timing/status difference re-leaks what the branch exists to hide.
+      /* KANAF-ORD-0048 §2 (A3): هذا الفرع يجب أن يكون نسخة من فرع الإنشاء أدناه في كل ما
+         يُرى من الخارج — وكان يخالفه في ثلاث مقيسة على main (test-74):
+           • التسجيل مرتين متتاليتين: البريد الجديد يأخذ 429 cooldown في الثانية، والمؤكَّد 201
+             أبداً — لأن هذا الفرع لا يمرّ بمعدّل الإرسال ولا يسجّل إرسالاً.
+           • الزمن: أسرع بـ ≈52ms (لا تجزئة رمز).
+           • تعطّل البريد: الإنشاء يردّ 502، وهذا 201.
+         الآن: معدّل الإرسال نفسه، وتسجيل الإرسال بالعمل نفسه (issueCode consumed — لا رمز
+         صالح، فالإشعار لا يحمل رمزاً)، و502 نفسها إن تعذّر البريد. */
+      const noticeRate = await checkSendRate(cleanEmail, "signup");
+      if (!noticeRate.allowed) {
+        return res.status(429).json({ error: noticeRate.reason, retryAfterSeconds: noticeRate.retryAfterSeconds });
+      }
+      await issueCode(cleanEmail, "signup", null, { consumed: true });
       try {
         await sendSystemMessageEmail("existing_account_notice", cleanEmail, { name: cleanName });
       } catch (err) {
-        console.error("existing-account notice failed:", err.message);
+        return serverError(res, err, "auth:register-notice-email", req, { status: 502, body: { error: "email_send_failed", next: "verify" } });
       }
       return res.status(201).json({ ok: true, next: "verify" });
     }
@@ -200,7 +215,7 @@ authRouter.post("/register", async (req, res) => {
       return res.status(429).json({ error: rate.reason, retryAfterSeconds: rate.retryAfterSeconds });
     }
 
-    const { code, ttlMinutes } = await issueCode(cleanEmail, "signup");
+    const { code, ttlMinutes } = await issueCode(cleanEmail, "signup", { passwordHash, name: cleanName });
 
     try {
       await sendSystemMessageEmail("email_verification", cleanEmail, { name: cleanName, code, minutes: ttlMinutes });
@@ -222,29 +237,66 @@ authRouter.post("/register", async (req, res) => {
 });
 
 /* =========================================================
-   POST /api/auth/verify-email  { email, code }
+   POST /api/auth/verify-email  { email, code, password }
    -> { ok: true, user, accessToken, refreshToken }
 
    Unlike the old /api/verify-code, which answered {verified:true}
    and issued nothing — leaving no way for any later request to prove
    the check happened — this returns a real session.
+
+   KANAF-ORD-0042 §1 (A1): the code alone no longer verifies. It must
+   come with the password it was requested with (the claim stored on
+   the code by register/resend-code), and on success that password
+   becomes the account's. So whoever owns the account after
+   verification is whoever read the inbox AND chose the password that
+   code was sent with — not whoever registered last. A code with no
+   claim (issued before migration 031, by an old client's resend, or
+   after an admin email change) is matched against the account's
+   current password instead, and changes nothing but the verified flag.
+
+   password_mismatch is reachable only with a correct code, i.e. only
+   by someone reading the inbox, so it tells nothing to anyone else;
+   the code stays live and no attempt is counted.
 ========================================================= */
 authRouter.post("/verify-email", async (req, res) => {
   try {
     const cleanEmail = normalizeEmail(req.body?.email);
     if (!isPlausibleEmail(cleanEmail)) return res.status(400).json({ error: "invalid_email" });
 
-    const result = await checkCode(cleanEmail, req.body?.code, "signup");
+    const password = req.body?.password;
+    if (typeof password !== "string" || !password) return res.status(400).json({ error: "password_required" });
+
+    let claim = null;
+    const result = await checkCode(cleanEmail, req.body?.code, "signup", {
+      confirm: async (entry) => {
+        const { rows: found } = await query(
+          `SELECT password_hash, email_verified_at FROM users
+           WHERE LOWER(email) = $1 AND deleted_at IS NULL`,
+          [cleanEmail]
+        );
+        const account = found[0];
+        if (!account) return true; // answered below as account_not_found, as before
+        // A verified account's password is never replaced through a signup code.
+        const bound = !account.email_verified_at && entry.claim_password_hash
+          ? { passwordHash: entry.claim_password_hash, name: entry.claim_name }
+          : null;
+        if (!(await comparePassword(password, bound ? bound.passwordHash : account.password_hash))) return false;
+        claim = bound;
+        return true;
+      },
+    });
     if (!result.ok) {
       return res.status(400).json({ error: result.reason, attemptsLeft: result.attemptsLeft });
     }
 
     const { rows } = await query(
       `UPDATE users
-       SET email_verified_at = COALESCE(email_verified_at, now()), updated_at = now()
+       SET password_hash = CASE WHEN email_verified_at IS NULL AND $2::text IS NOT NULL THEN $2 ELSE password_hash END,
+           name          = CASE WHEN email_verified_at IS NULL AND $3::text IS NOT NULL THEN $3 ELSE name END,
+           email_verified_at = COALESCE(email_verified_at, now()), updated_at = now()
        WHERE LOWER(email) = $1 AND deleted_at IS NULL
        RETURNING id, name, email, email_verified_at, confirmed_adult, reminders_on, dark_mode, created_at`,
-      [cleanEmail]
+      [cleanEmail, claim?.passwordHash || null, claim?.name || null]
     );
 
     const user = rows[0];
@@ -272,8 +324,18 @@ authRouter.post("/verify-email", async (req, res) => {
 });
 
 /* =========================================================
-   POST /api/auth/resend-code  { email }
+   POST /api/auth/resend-code  { email, password? }
    Always answers ok — same existence-privacy reasoning as register.
+
+   KANAF-ORD-0042 §1: with a password, the new code is bound to it,
+   exactly as a registration's code is — so the address owner whose
+   code was spent by someone else's registration gets a code that
+   works with THEIR password. Binding whatever password the caller
+   sends gives the caller nothing: the code goes to the inbox, and
+   verification needs both. Without one (old clients), the code is
+   unbound and verify-email matches the account's current password.
+   The password is hashed before the account lookup, so the cost is
+   paid on every branch alike and adds no timing difference.
 ========================================================= */
 authRouter.post("/resend-code", async (req, res) => {
   try {
@@ -285,6 +347,9 @@ authRouter.post("/resend-code", async (req, res) => {
       return res.status(429).json({ error: rate.reason, retryAfterSeconds: rate.retryAfterSeconds });
     }
 
+    const offered = req.body?.password;
+    const claimHash = typeof offered === "string" && validatePassword(offered).ok ? await hashPassword(offered) : null;
+
     const { rows } = await query(
       `SELECT id, name, email_verified_at FROM users
        WHERE LOWER(email) = $1 AND deleted_at IS NULL`,
@@ -292,18 +357,23 @@ authRouter.post("/resend-code", async (req, res) => {
     );
     const user = rows[0];
 
-    if (!user || user.email_verified_at) {
-      return res.json({ ok: true, cooldownSeconds: CODE_CONSTANTS.RESEND_COOLDOWN_SECONDS });
-    }
-
-    const { code, ttlMinutes } = await issueCode(cleanEmail, "signup");
-    try {
-      await sendSystemMessageEmail("email_verification", cleanEmail, { name: user.name, code, minutes: ttlMinutes });
-    } catch (err) {
-      return serverError(res, err, "auth:resend-email", req, { status: 502, body: { error: "email_send_failed" } });
-    }
+    /* KANAF-ORD-0048 §2 (A4): كان البريد غير المؤكَّد وحده يمرّ بإصدار رمز وانتظار البريد (≈+365ms
+       مقيسة مع SMTP بـ300ms) ويُسجَّل له إرسال (فإعادة الطلب فوراً 429 له وحده)، والمؤكَّد وغير
+       المسجَّل يُجابان فوراً بلا شيء. الآن كل بريد يمرّ بالعمل نفسه: إصدار يُسجَّل في معدّل
+       الإرسال — رمزٌ حيّ لغير المؤكَّد، وسجلّ مستهلَك لغيره — ثم الرد، ثم البريد بعد الرد لمن
+       يستحقه وحده (كما يفعل forgot-password). ثمنه: تعطّل البريد هنا لا يُبلَّغ في الرد (502)،
+       بل يُسجَّل في سجل الأخطاء؛ والمستخدم يعيد الطلب بعد دقيقة كما يفعل حين لا يصله الرمز. */
+    const pending = Boolean(user && !user.email_verified_at);
+    const { code, ttlMinutes } = await issueCode(cleanEmail, "signup", pending && claimHash ? { passwordHash: claimHash } : null, { consumed: !pending });
 
     res.json({ ok: true, cooldownSeconds: CODE_CONSTANTS.RESEND_COOLDOWN_SECONDS });
+
+    if (pending) {
+      sendSystemMessageEmail("email_verification", cleanEmail, { name: user.name, code, minutes: ttlMinutes }).catch((err) => {
+        console.error("resend-code: email failed:", err.message);
+        recordError(err, { location: "auth:resend-email", status: 502 });
+      });
+    }
   } catch (err) {
     return serverError(res, err, "auth/routes", req);
   }
@@ -324,20 +394,30 @@ authRouter.post("/login", async (req, res) => {
     // LEFT JOIN, and COALESCE the counter: user_auth_state rows are
     // created lazily on the first failed attempt, so a missing row is
     // the normal case and means "clean slate", not an error.
+    /* KANAF-ORD-0048 §2 (A5): تسعة إخفاقات لبريد مسجَّل كانت تنتهي بـ 429 account_locked، ولبريد
+       غير مسجَّل 401 أبداً — فالقفل نفسه كان يكشف الوجود. الآن يُعدّ إخفاق البريد غير المسجَّل
+       في login_unknown_email_state (مفتاحه sha256 للبريد، الترحيلة 034) بالقواعد نفسها، فيُقفل
+       بالتوقيت نفسه وبالرد نفسه. استعلام واحد يقرأ الحالتين لكل بريد، فلا يختلف الزمن. */
+    const emailHash = crypto.createHash("sha256").update(cleanEmail).digest("hex");
     const { rows } = await query(
       `SELECT u.id, u.name, u.email, u.password_hash, u.email_verified_at, u.confirmed_adult,
               u.reminders_on, u.dark_mode, u.created_at,
               COALESCE(s.failed_login_count, 0) AS failed_login_count,
-              s.locked_until, s.suspended_at
-       FROM users u
+              s.locked_until, s.suspended_at,
+              COALESCE(x.failed_login_count, 0) AS unknown_failed_count,
+              x.locked_until AS unknown_locked_until
+       FROM (SELECT $2::text AS h) q
+       LEFT JOIN users u ON LOWER(u.email) = $1 AND u.deleted_at IS NULL
        LEFT JOIN user_auth_state s ON s.user_id = u.id
-       WHERE LOWER(u.email) = $1 AND u.deleted_at IS NULL`,
-      [cleanEmail]
+       LEFT JOIN login_unknown_email_state x ON x.email_hash = q.h`,
+      [cleanEmail, emailHash]
     );
-    const user = rows[0];
+    const row = rows[0];
+    const user = row?.id ? row : null;
+    const lockedUntil = user ? user.locked_until : row?.unknown_locked_until;
 
-    if (user?.locked_until && new Date(user.locked_until) > new Date()) {
-      const seconds = Math.ceil((new Date(user.locked_until) - Date.now()) / 1000);
+    if (lockedUntil && new Date(lockedUntil) > new Date()) {
+      const seconds = Math.ceil((new Date(lockedUntil) - Date.now()) / 1000);
       return res.status(429).json({ error: "account_locked", retryAfterSeconds: seconds });
     }
 
@@ -346,11 +426,11 @@ authRouter.post("/login", async (req, res) => {
     const matches = await comparePassword(password, user?.password_hash);
 
     if (!user || !matches) {
+      const next = (user ? user.failed_login_count : row.unknown_failed_count) + 1;
+      const lock = next >= LOCKOUT_THRESHOLD
+        ? new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000).toISOString()
+        : null;
       if (user) {
-        const next = user.failed_login_count + 1;
-        const lock = next >= LOCKOUT_THRESHOLD
-          ? new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000).toISOString()
-          : null;
         await query(
           `INSERT INTO user_auth_state (user_id, failed_login_count, locked_until)
            VALUES ($1, $2, $3)
@@ -359,6 +439,16 @@ authRouter.post("/login", async (req, res) => {
                  locked_until = COALESCE(EXCLUDED.locked_until, user_auth_state.locked_until),
                  updated_at = now()`,
           [user.id, next, lock]
+        );
+      } else {
+        await query(
+          `INSERT INTO login_unknown_email_state (email_hash, failed_login_count, locked_until)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (email_hash) DO UPDATE
+             SET failed_login_count = EXCLUDED.failed_login_count,
+                 locked_until = COALESCE(EXCLUDED.locked_until, login_unknown_email_state.locked_until),
+                 updated_at = now()`,
+          [emailHash, next, lock]
         );
       }
       return res.status(401).json({ error: "invalid_credentials" });
@@ -469,9 +559,10 @@ authRouter.get("/me", requireUserAuth, async (req, res) => {
    already covers the abuse case this would otherwise catch.
 
    Reset codes are issued only for VERIFIED accounts. Someone stuck on
-   an unverified account isn't locked out: an unverified row is
-   overwritable, so they can simply register again with the same
-   address (see the register route).
+   an unverified account isn't locked out: registering again with the
+   same address (or resend-code with a password) mails a code bound to
+   the new password, which becomes the account's on verification (see
+   the register and verify-email routes — KANAF-ORD-0042 §1).
 ========================================================= */
 authRouter.post("/forgot-password", async (req, res) => {
   const cleanEmail = normalizeEmail(req.body?.email);
