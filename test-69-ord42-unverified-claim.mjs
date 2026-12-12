@@ -62,6 +62,14 @@ const mailCount = (email) => sent.filter((m) => m.includes(email.toLowerCase()))
 const pastCooldown = (email) => query(
   `UPDATE email_verification_codes SET created_at = created_at - interval '2 minutes' WHERE LOWER(email) = $1`, [email.toLowerCase()]);
 const reg = (name, email, password) => post("/register", { name, email, password, confirmedAdult: true, agreedPolicy: true });
+/* KANAF-ORD-0048 §2: resend-code يردّ ثم يرسل البريد (كي لا يكشف زمنُ البريد أن الحساب غير مؤكَّد)،
+   فقراءة الرمز تنتظر وصول رسالته. */
+const resendAndWait = async (body) => {
+  const n = mailCount(body.email);
+  const r = await post("/resend-code", body);
+  for (let i = 0; i < 80 && mailCount(body.email) === n; i++) await new Promise((res) => setTimeout(res, 25));
+  return r;
+};
 const brief = (r) => `${r.status} ${r.raw.slice(0, 110)}`;
 
 try {
@@ -95,7 +103,7 @@ try {
 
   // طريق الضحية: رمز جديد مربوط بكلمته (إعادة الإرسال من شاشة الرمز، بكلمة المرور المكتوبة)
   await pastCooldown(V);
-  r = await post("/resend-code", { email: V, password: P_V });
+  r = await resendAndWait({ email: V, password: P_V });
   check("س5 إعادة الإرسال بكلمة الضحية 200", r.status === 200, brief(r));
   const c3 = codeFor(V);
   r = await post("/verify-email", { email: V, code: c3, password: P_V });
@@ -124,7 +132,7 @@ try {
   // ومن أخطأ كلمته ثم نسي أيّهما: يكفيه رمز جديد بكلمة يختارها الآن (إعادة الإرسال بكلمة).
   const O2 = "typo.resend@example.com", Q1 = "forgotten-pass-111", Q2 = "chosen-now-pass-222";
   await reg("صاحب آخر", O2, Q1); await pastCooldown(O2);
-  r = await post("/resend-code", { email: O2, password: Q2 });
+  r = await resendAndWait({ email: O2, password: Q2 });
   r = await post("/verify-email", { email: O2, code: codeFor(O2), password: Q2 });
   check("خ6 إعادة الإرسال بكلمة جديدة توصل صاحب البريد لحسابه", r.status === 200 && !!r.body.accessToken, brief(r));
 
@@ -137,6 +145,7 @@ try {
     await reg("موجود", u, "existing-pass-0001"); await pastCooldown(u);
     await reg("مؤكَّد", v, "existing-pass-0002");
     await post("/verify-email", { email: v, code: codeFor(v), password: "existing-pass-0002" });
+    await pastCooldown(v); // KANAF-ORD-0048 §2: المؤكَّد صار يمرّ بمهلة الإرسال كغيره — كما يُقدَّم u أعلاه
   }
   for (let i = 0; i < N; i++) {
     fresh.push(await reg("مجرّب", `nx.new${i}@example.com`, "probe-pass-12345"));
@@ -183,7 +192,7 @@ try {
   r = await post("/verify-email", { email: L2, code: codeFor(L2), password: LV });
   check("ق2 الضحية القديم لا يؤكّد حساباً كلمته للمهاجم (password_mismatch)", r.status === 400 && r.body.error === "password_mismatch", brief(r));
   await pastCooldown(L2);
-  await post("/resend-code", { email: L2, password: LV });
+  await resendAndWait({ email: L2, password: LV });
   r = await post("/verify-email", { email: L2, code: codeFor(L2), password: LV });
   check("ق3 ...ثم يستردّه برمز جديد بكلمته", r.status === 200 && !!r.body.accessToken, brief(r));
   r = await post("/login", { email: L2, password: "existing-pass-0001" });
@@ -195,7 +204,7 @@ try {
   await query(`UPDATE email_verification_codes SET claim_password_hash = NULL, expires_at = now() - interval '1 day', created_at = now() - interval '1 day' WHERE LOWER(email)=$1`, [L3]);
   r = await post("/login", { email: L3, password: LE });
   check("ق5 الدخول قبل التأكيد ما زال 403 email_not_verified", r.status === 403 && r.body.error === "email_not_verified", brief(r));
-  await post("/resend-code", { email: L3 }); // عميل قديم بلا كلمة: رمز بلا ربط
+  await resendAndWait({ email: L3 }); // عميل قديم بلا كلمة: رمز بلا ربط
   r = await post("/verify-email", { email: L3, code: codeFor(L3), password: LE });
   check("ق6 رمز بلا ربط من عميل قديم + كلمة الحساب → يؤكّد", r.status === 200, brief(r));
 

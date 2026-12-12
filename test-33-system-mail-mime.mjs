@@ -111,6 +111,8 @@ try {
   ok("M4 المُرسِل noreply@tanfs.net والشعار مرفق cid", /^from:.*noreply@tanfs\.net/im.test(raw) && /content-id:\s*<tanaffus-logo>/i.test(raw) && /cid:tanaffus-logo/.test(htmlPart));
 
   await query(`UPDATE users SET email_verified_at = now() WHERE email = $1`, [EMAIL]);
+  // KANAF-ORD-0048 §2: البريد المؤكَّد يمرّ بمهلة الإرسال كغيره (60 ثانية) — يُقدَّم الإرسال الأول دقيقتين.
+  await query(`UPDATE email_verification_codes SET created_at = created_at - interval '2 minutes' WHERE LOWER(email) = LOWER($1)`, [EMAIL]);
   r = await post("/api/auth/register", { name: "سارة", email: EMAIL, password: "Tanfs-Mime-2026-a", confirmedAdult: true, agreedPolicy: true });
   await waitMail(2);
   const notice = parts(inbox[1]?.data || "").find((p) => p.type === "text/plain")?.text || "";

@@ -13,6 +13,8 @@ import {
 } from "./codes.js";
 import { requireUserAuth } from "./middleware.js";
 import { serverError } from "../ops/http-errors.js";
+import { recordError } from "../ops/error-log.js";
+import crypto from "crypto";
 
 export const authRouter = express.Router();
 
@@ -177,12 +179,23 @@ authRouter.post("/register", async (req, res) => {
       if (REVEAL_EXISTING_ACCOUNTS) {
         return res.status(409).json({ error: "email_already_registered" });
       }
-      // Mail failure here must not change the response shape, or the
-      // timing/status difference re-leaks what the branch exists to hide.
+      /* KANAF-ORD-0048 §2 (A3): هذا الفرع يجب أن يكون نسخة من فرع الإنشاء أدناه في كل ما
+         يُرى من الخارج — وكان يخالفه في ثلاث مقيسة على main (test-74):
+           • التسجيل مرتين متتاليتين: البريد الجديد يأخذ 429 cooldown في الثانية، والمؤكَّد 201
+             أبداً — لأن هذا الفرع لا يمرّ بمعدّل الإرسال ولا يسجّل إرسالاً.
+           • الزمن: أسرع بـ ≈52ms (لا تجزئة رمز).
+           • تعطّل البريد: الإنشاء يردّ 502، وهذا 201.
+         الآن: معدّل الإرسال نفسه، وتسجيل الإرسال بالعمل نفسه (issueCode consumed — لا رمز
+         صالح، فالإشعار لا يحمل رمزاً)، و502 نفسها إن تعذّر البريد. */
+      const noticeRate = await checkSendRate(cleanEmail, "signup");
+      if (!noticeRate.allowed) {
+        return res.status(429).json({ error: noticeRate.reason, retryAfterSeconds: noticeRate.retryAfterSeconds });
+      }
+      await issueCode(cleanEmail, "signup", null, { consumed: true });
       try {
         await sendSystemMessageEmail("existing_account_notice", cleanEmail, { name: cleanName });
       } catch (err) {
-        console.error("existing-account notice failed:", err.message);
+        return serverError(res, err, "auth:register-notice-email", req, { status: 502, body: { error: "email_send_failed", next: "verify" } });
       }
       return res.status(201).json({ ok: true, next: "verify" });
     }
@@ -344,18 +357,23 @@ authRouter.post("/resend-code", async (req, res) => {
     );
     const user = rows[0];
 
-    if (!user || user.email_verified_at) {
-      return res.json({ ok: true, cooldownSeconds: CODE_CONSTANTS.RESEND_COOLDOWN_SECONDS });
-    }
-
-    const { code, ttlMinutes } = await issueCode(cleanEmail, "signup", claimHash ? { passwordHash: claimHash } : null);
-    try {
-      await sendSystemMessageEmail("email_verification", cleanEmail, { name: user.name, code, minutes: ttlMinutes });
-    } catch (err) {
-      return serverError(res, err, "auth:resend-email", req, { status: 502, body: { error: "email_send_failed" } });
-    }
+    /* KANAF-ORD-0048 §2 (A4): كان البريد غير المؤكَّد وحده يمرّ بإصدار رمز وانتظار البريد (≈+365ms
+       مقيسة مع SMTP بـ300ms) ويُسجَّل له إرسال (فإعادة الطلب فوراً 429 له وحده)، والمؤكَّد وغير
+       المسجَّل يُجابان فوراً بلا شيء. الآن كل بريد يمرّ بالعمل نفسه: إصدار يُسجَّل في معدّل
+       الإرسال — رمزٌ حيّ لغير المؤكَّد، وسجلّ مستهلَك لغيره — ثم الرد، ثم البريد بعد الرد لمن
+       يستحقه وحده (كما يفعل forgot-password). ثمنه: تعطّل البريد هنا لا يُبلَّغ في الرد (502)،
+       بل يُسجَّل في سجل الأخطاء؛ والمستخدم يعيد الطلب بعد دقيقة كما يفعل حين لا يصله الرمز. */
+    const pending = Boolean(user && !user.email_verified_at);
+    const { code, ttlMinutes } = await issueCode(cleanEmail, "signup", pending && claimHash ? { passwordHash: claimHash } : null, { consumed: !pending });
 
     res.json({ ok: true, cooldownSeconds: CODE_CONSTANTS.RESEND_COOLDOWN_SECONDS });
+
+    if (pending) {
+      sendSystemMessageEmail("email_verification", cleanEmail, { name: user.name, code, minutes: ttlMinutes }).catch((err) => {
+        console.error("resend-code: email failed:", err.message);
+        recordError(err, { location: "auth:resend-email", status: 502 });
+      });
+    }
   } catch (err) {
     return serverError(res, err, "auth/routes", req);
   }
@@ -376,20 +394,30 @@ authRouter.post("/login", async (req, res) => {
     // LEFT JOIN, and COALESCE the counter: user_auth_state rows are
     // created lazily on the first failed attempt, so a missing row is
     // the normal case and means "clean slate", not an error.
+    /* KANAF-ORD-0048 §2 (A5): تسعة إخفاقات لبريد مسجَّل كانت تنتهي بـ 429 account_locked، ولبريد
+       غير مسجَّل 401 أبداً — فالقفل نفسه كان يكشف الوجود. الآن يُعدّ إخفاق البريد غير المسجَّل
+       في login_unknown_email_state (مفتاحه sha256 للبريد، الترحيلة 034) بالقواعد نفسها، فيُقفل
+       بالتوقيت نفسه وبالرد نفسه. استعلام واحد يقرأ الحالتين لكل بريد، فلا يختلف الزمن. */
+    const emailHash = crypto.createHash("sha256").update(cleanEmail).digest("hex");
     const { rows } = await query(
       `SELECT u.id, u.name, u.email, u.password_hash, u.email_verified_at, u.confirmed_adult,
               u.reminders_on, u.dark_mode, u.created_at,
               COALESCE(s.failed_login_count, 0) AS failed_login_count,
-              s.locked_until, s.suspended_at
-       FROM users u
+              s.locked_until, s.suspended_at,
+              COALESCE(x.failed_login_count, 0) AS unknown_failed_count,
+              x.locked_until AS unknown_locked_until
+       FROM (SELECT $2::text AS h) q
+       LEFT JOIN users u ON LOWER(u.email) = $1 AND u.deleted_at IS NULL
        LEFT JOIN user_auth_state s ON s.user_id = u.id
-       WHERE LOWER(u.email) = $1 AND u.deleted_at IS NULL`,
-      [cleanEmail]
+       LEFT JOIN login_unknown_email_state x ON x.email_hash = q.h`,
+      [cleanEmail, emailHash]
     );
-    const user = rows[0];
+    const row = rows[0];
+    const user = row?.id ? row : null;
+    const lockedUntil = user ? user.locked_until : row?.unknown_locked_until;
 
-    if (user?.locked_until && new Date(user.locked_until) > new Date()) {
-      const seconds = Math.ceil((new Date(user.locked_until) - Date.now()) / 1000);
+    if (lockedUntil && new Date(lockedUntil) > new Date()) {
+      const seconds = Math.ceil((new Date(lockedUntil) - Date.now()) / 1000);
       return res.status(429).json({ error: "account_locked", retryAfterSeconds: seconds });
     }
 
@@ -398,11 +426,11 @@ authRouter.post("/login", async (req, res) => {
     const matches = await comparePassword(password, user?.password_hash);
 
     if (!user || !matches) {
+      const next = (user ? user.failed_login_count : row.unknown_failed_count) + 1;
+      const lock = next >= LOCKOUT_THRESHOLD
+        ? new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000).toISOString()
+        : null;
       if (user) {
-        const next = user.failed_login_count + 1;
-        const lock = next >= LOCKOUT_THRESHOLD
-          ? new Date(Date.now() + LOCKOUT_MINUTES * 60 * 1000).toISOString()
-          : null;
         await query(
           `INSERT INTO user_auth_state (user_id, failed_login_count, locked_until)
            VALUES ($1, $2, $3)
@@ -411,6 +439,16 @@ authRouter.post("/login", async (req, res) => {
                  locked_until = COALESCE(EXCLUDED.locked_until, user_auth_state.locked_until),
                  updated_at = now()`,
           [user.id, next, lock]
+        );
+      } else {
+        await query(
+          `INSERT INTO login_unknown_email_state (email_hash, failed_login_count, locked_until)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (email_hash) DO UPDATE
+             SET failed_login_count = EXCLUDED.failed_login_count,
+                 locked_until = COALESCE(EXCLUDED.locked_until, login_unknown_email_state.locked_until),
+                 updated_at = now()`,
+          [emailHash, next, lock]
         );
       }
       return res.status(401).json({ error: "invalid_credentials" });
