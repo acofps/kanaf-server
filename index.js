@@ -1081,7 +1081,7 @@ app.post("/api/setup/create-first-admin", async (req, res) => {
 
     const passwordHash = await hashPassword(password);
     const { rows } = await query(
-      `INSERT INTO admin_users (name, email, password_hash, role) VALUES ($1, $2, $3, 'owner')
+      `INSERT INTO admin_users (name, email, password_hash, role, sessions_valid_from) VALUES ($1, $2, $3, 'owner', now())
        RETURNING id, name, email, role`,
       [name.trim(), email.trim().toLowerCase(), passwordHash]
     );
