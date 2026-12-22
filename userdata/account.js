@@ -300,6 +300,8 @@ export async function purgeDeletedAccount(userId, { policy } = {}) {
     await del("system_message_log", `DELETE FROM system_message_log WHERE user_id = $1`);
     // KANAF-ORD-0042 §2: بلاغات سند (نصّ جواب قد يردّد كلام صاحبه) تتبع الحساب.
     await del("sanad_safety_reports", `DELETE FROM sanad_safety_reports WHERE user_id = $1`);
+    // KANAF-ORD-0050 §3: عدّاد نداءات سند والخطة اليومي (أعداد بلا نصّ) — الترحيل 037.
+    await del("assistant_daily_usage", `DELETE FROM assistant_daily_usage WHERE user_id = $1`);
     await del("email_verification_codes", `DELETE FROM email_verification_codes WHERE LOWER(email) = LOWER($1)`, [u[0].email]);
     await client.query(
       `UPDATE users SET name = 'حساب محذوف', email = $2, password_hash = '!deleted', photo_url = NULL,
@@ -346,6 +348,7 @@ export const EXPORT_SECTIONS = [
   ["payments", `SELECT amount, currency, status, method, card_brand, card_last4, refunded_amount, created_at FROM payments WHERE user_id = $1 ORDER BY created_at`],
   ["devices", `SELECT user_agent, created_at, last_used_at, expires_at, revoked_at FROM user_sessions WHERE user_id = $1 ORDER BY created_at`],
   ["sanad_reports", `SELECT reply_text, created_at, reviewed_at FROM sanad_safety_reports WHERE user_id = $1 ORDER BY created_at`], // KANAF-ORD-0042 §2
+  ["assistant_daily_usage", `SELECT day, kind, calls FROM assistant_daily_usage WHERE user_id = $1 ORDER BY day, kind`], // KANAF-ORD-0050 §3
 ];
 
 export async function buildUserExport(userId) {

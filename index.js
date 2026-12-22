@@ -50,6 +50,7 @@ import { sweepMiddleware } from "./notifications/scheduler.js";
 import { requireVerifiedUser } from "./auth/middleware.js";
 import { userAccountRouter } from "./userdata/account.js";
 import { assistantGate } from "./assistant/guard.js";
+import { chargeDailyCall } from "./assistant/daily-cap.js";
 import { internalRouter } from "./ops/internal.js";
 import path from "path";
 import { fileURLToPath } from "url";
@@ -505,6 +506,8 @@ app.post("/api/chat", crisisFirewall, requireVerifiedUser, assistantGate("chat")
       return res.status(400).json({ error: "messages array is required" });
     }
 
+    if (!(await chargeDailyCall(req, res, "chat"))) return; // KANAF-ORD-0050 §3
+
     const response = await anthropic.messages.create({
       model: MODEL,
       max_tokens: 1000,
@@ -665,6 +668,7 @@ app.post("/api/plan", crisisFirewall, requireVerifiedUser, assistantGate("plan")
   planInFlight.add(req.userId);
 
   try {
+    if (!(await chargeDailyCall(req, res, "plan"))) return; // KANAF-ORD-0050 §3 — وfinally يحرّر القفل
     let response;
     try {
       response = await anthropic.messages.create({
