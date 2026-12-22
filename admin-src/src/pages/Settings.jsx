@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Save, AlertTriangle, Link2Off, Info } from "lucide-react";
 import { api } from "../api.js";
-import { C, can, fmtDateTime } from "../theme.js";
+import { C, fmtDateTime } from "../theme.js";
 import {
   Card, PageTitle, Button, Badge, Field, Input, Select, Textarea,
   Spinner, ErrorBar, Table, Td, useAsync, Screen,

@@ -14,6 +14,7 @@ import { generateAndStoreInvoice } from "../invoicing/generate.js";
 import { withDocumentSlot } from "../invoicing/slot.js";
 import { executeRefund } from "../payments/refund.js";
 import { billingRouter } from "./billing.js";
+import { messagesRouter } from "./messages.js";
 import { entitledSql, effectiveStatusSql } from "../billing/subscription.js";
 import { getGlobalDailyCap, riyadhDay } from "../assistant/daily-cap.js";
 import { getBillingSettings } from "../billing/config.js";
@@ -29,6 +30,7 @@ export const adminRouter = express.Router();
    واجهة.
    ============================================================ */
 adminRouter.use("/billing", billingRouter);
+adminRouter.use(messagesRouter); // رسائل التواصل والردّ عليها — KANAF-ORD-0053
 
 /* ============================================================
    ⚠️ حسابات الإدارة انتقلت إلى admin/accounts.js
@@ -1507,60 +1509,6 @@ adminRouter.get(
       if (!note || !note.pdf_data) return res.status(404).json({ error: "not_found" });
       sendDocumentPdf(req, res, note.pdf_data, note.zatca_credit_note_number);
     } catch (err) { fail(res, err, "admin/credit-notes:pdf", req); }
-  }
-);
-
-/* ============================================================
-   رسائل التواصل
-   ============================================================ */
-
-adminRouter.get("/messages", requireAdminAuth, requirePermission("messages:view"), async (req, res) => {
-  try {
-    const { page, pageSize, offset } = readPaging(req, { defaultSize: 50, maxSize: 100 });
-    const status = ["unread", "read", "replied"].includes(String(req.query.status)) ? String(req.query.status) : null;
-
-    const [{ rows: countRows }, { rows }] = await Promise.all([
-      query(`SELECT count(*)::int AS n FROM contact_messages WHERE ($1::text IS NULL OR status = $1)`, [status]),
-      query(
-        `SELECT id, name, email, message, status, created_at FROM contact_messages
-          WHERE ($1::text IS NULL OR status = $1)
-          ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
-        [status, pageSize, offset]
-      ),
-    ]);
-    const total = countRows[0].n;
-    res.json({ messages: rows, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)), filters: { status } });
-  } catch (err) { fail(res, err, "admin/messages:list", req); }
-});
-
-adminRouter.post(
-  "/messages/:id/status",
-  requireAdminAuth, requirePermission("messages:update_status"), requireUuidParam("id"),
-  async (req, res) => {
-    try {
-      const { status } = req.body || {};
-      if (!["unread", "read", "replied"].includes(status)) return res.status(400).json({ error: "invalid_status" });
-      /* سجل الإجراءات (KANAF-ORD-0002 B-10): الفاعل والحالة قبل/بعد فقط — لا نص الرسالة
-         ولا اسم المرسل ولا بريده. الحالة القديمة تُقرأ تحت قفل الصف في نفس المعاملة. */
-      const out = await withTransaction(async (client) => {
-        const { rows: b } = await client.query(`SELECT status FROM contact_messages WHERE id = $1 FOR UPDATE`, [req.params.id]);
-        if (!b[0]) return null;
-        const { rows } = await client.query(
-          `UPDATE contact_messages SET status = $1 WHERE id = $2 RETURNING id, status`, [status, req.params.id]
-        );
-        return { before: b[0].status, row: rows[0] };
-      });
-      if (!out) return res.status(404).json({ error: "not_found" });
-      if (out.before !== status) {
-        await logAdminAction({
-          adminUserId: req.admin.id, action: "message_status_changed",
-          entity: "contact_message", entityId: req.params.id,
-          oldValue: { status: out.before }, newValue: { status },
-          reason: "تغيير حالة رسالة تواصل", ipAddress: req.ip,
-        });
-      }
-      res.json(out.row);
-    } catch (err) { fail(res, err, "admin/messages:status", req); }
   }
 );
 

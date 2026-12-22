@@ -78,11 +78,16 @@ sentMessagesRouter.get(
       for (const [k, allowed] of Object.entries(FILTERS)) {
         const v = String(req.query[k] || "");
         if (!v) continue;
+        if (k === "status" && v === "ok") { where.push(`m.status IN ('sent', 'delivered')`); continue; } // «وصلت»: قبلها المزوّد أو ظهرت في التطبيق
         if (!allowed.includes(v)) return res.status(400).json({ error: `invalid_${k}` });
         params.push(v); where.push(`m.${k} = $${params.length}`);
       }
       const w = where.length ? `WHERE ${where.join(" AND ")}` : "";
       const { rows: [{ total }] } = await query(`SELECT count(*)::int AS total FROM (${UNION}) m ${w}`, params);
+      const { rows: [counts] } = await query(
+        `SELECT count(*)::int AS all, count(*) FILTER (WHERE m.status IN ('sent', 'delivered'))::int AS ok,
+                count(*) FILTER (WHERE m.status = 'failed')::int AS failed, count(*) FILTER (WHERE m.status = 'skipped')::int AS skipped
+           FROM (${UNION}) m`);
       params.push(pageSize, offset);
       const { rows } = await query(
         `SELECT m.id, m.source, m.kind, m.channel, m.status, m.error_code, m.error_detail, m.at,
@@ -108,7 +113,7 @@ sentMessagesRouter.get(
             errorDetail: maskEmails(r.error_detail),
           };
         }),
-        page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)),
+        counts, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)),
       });
     } catch (err) {
       return fail(res, err, "admin/sent-messages", req);

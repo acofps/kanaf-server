@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Download, ChevronDown, ChevronLeft } from "lucide-react";
+import { Download, ChevronDown } from "lucide-react";
 import { api } from "../api.js";
 import { useQueryState } from "../router.js";
 import { UserLink, Actor } from "./Users.jsx";
@@ -71,6 +71,7 @@ const ACTION_LABEL = {
   notification_schedule: "جدولة حملة إشعارات",
   notification_send: "إرسال حملة إشعارات",
   notification_cancel: "إلغاء حملة إشعارات",
+  message_replied: "ردّ على رسالة تواصل",
   message_status_changed: "تغيير حالة رسالة تواصل",
 };
 

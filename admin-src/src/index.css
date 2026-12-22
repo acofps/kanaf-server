@@ -72,6 +72,7 @@
   --sec-discounts: #C02D72; --sec-invoices: #227391; --sec-billing: #44781C;
   --sec-settings: #4960D4; --sec-integrations: #1C785C; --sec-admin-users: #B12BB6;
   --sec-audit-log: #1D7A29; --sec-access-log: #5B741B;
+  --sec-subscribers: #0F6F8C; --sec-cancelled-members: #7A5A1E; --sec-sanad-reports: #BB2A1E; --sec-templates: #8A3FC2; --sec-errors: #A8451A;
   /* KANAF-ORD-0015 §2.5–2.6: الجدول وقنوات المراسلة. القنوات تتفاوت في الدرجة لا في اللون وحده،
      وحبر كل قناة ≥ 4.5:1 على تعبئتها الفاتحة. */
   --table-head: #F7F4FB; --table-row-line: #F1EDF6; --table-hover: #F6F3FA; --table-on: #EFE9F7;
@@ -112,6 +113,7 @@
   --sec-discounts: #D685AB; --sec-invoices: #85C0D6; --sec-billing: #A8D685;
   --sec-settings: #8896D7; --sec-integrations: #85D6BE; --sec-admin-users: #D385D6;
   --sec-audit-log: #85D68F; --sec-access-log: #BFD685;
+  --sec-subscribers: #85CBD6; --sec-cancelled-members: #D9BE8A; --sec-sanad-reports: #F09A92; --sec-templates: #C3A0E6; --sec-errors: #E8A98A;
   --table-head: #2A1F37; --table-row-line: #33274A; --table-hover: #2C2139; --table-on: #352848;
   --ch-email: #C1AED5; --ch-email-soft: rgba(193, 174, 213, 0.16);
   --ch-in_app: #93B4F5; --ch-in_app-soft: rgba(147, 180, 245, 0.16);
@@ -214,3 +216,22 @@ button.tile:hover { transform: translateY(-2px); border-color: var(--accent); }
 .seg-tab:hover { color: var(--text); }
 .seg-tab[aria-current="page"], .seg-tab[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); }
 .seg-tab:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* ---------- الرسائل: قائمة وقارئ — KANAF-ORD-0053 ---------- */
+.inbox { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 1024px) { .inbox { grid-template-columns: minmax(300px, 380px) minmax(0, 1fr); } }
+@media (max-width: 1023px) { .inbox[data-open="true"] > .inbox-list { display: none; } .inbox[data-open="false"] > .inbox-view { display: none; } }
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--card-shadow); overflow: hidden; }
+.inbox-row { display: flex; align-items: flex-start; gap: 12px; padding: 13px 14px; border-top: 1px solid var(--table-row-line); border-inline-start: 3px solid transparent; }
+.inbox-row:first-child { border-top: 0; }
+.inbox-row:hover { background: var(--table-hover); }
+.inbox-row[aria-current="true"] { background: var(--table-on); border-inline-start-color: var(--accent); }
+.inbox-row:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.bubble { border-radius: 16px; padding: 13px 16px; font-size: 14px; line-height: 1.95; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); background: var(--surface-alt); }
+.bubble-in { border-start-start-radius: 5px; }
+.bubble-out { border-start-end-radius: 5px; background: var(--accent-soft); }
+
+/* ---------- بطاقة صفّ: شريط لون، ومحتوى، وأزرار ---------- */
+.row-card { position: relative; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--card-shadow); padding: 16px 18px; overflow: hidden; }
+.row-card[data-bar]::before { content: ""; position: absolute; inset-block: 0; inset-inline-start: 0; width: 4px; background: var(--bar, var(--accent)); }
+.btn-icon { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; }

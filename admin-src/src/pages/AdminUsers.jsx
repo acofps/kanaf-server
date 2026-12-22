@@ -3,7 +3,7 @@ import { UserPlus, Pencil, Send, KeyRound, Copy, Check } from "lucide-react";
 import { api } from "../api.js";
 import { C, ROLE_LABEL, ROLE_HINT, can, fmtDateTime } from "../theme.js";
 import {
-  Card, PageTitle, Button, Badge, Field, Input, Select, Textarea, Spinner, Empty,
+  Card, PageTitle, Button, Badge, Field, Input, Select, Spinner, Empty,
   ErrorBar, Modal, Screen, Table, Td, useAsync,
 } from "../ui.jsx";
 import { Link, navigate } from "../router.js";

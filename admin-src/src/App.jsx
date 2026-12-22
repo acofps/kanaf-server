@@ -58,6 +58,11 @@ const GROUPS = [
   { key: "gov",   label: "الحوكمة" },
 ];
 
+const BADGE = {
+  "sanad-reports": { testid: "sanad-open-badge", style: { background: C.crisisSoft, color: C.crisis }, say: (n) => `بلاغات لم تُراجَع: ${n}` },
+  messages: { testid: "messages-unread-badge", style: { background: C.teal, color: C.onAccent }, say: (n) => `رسائل غير مقروءة: ${n}` },
+};
+
 export const PANEL_TITLE = "لوحة تنفس بحرية";
 
 
@@ -122,18 +127,23 @@ export default function App() {
 
   const allowed = SECTIONS.filter((s) => canAny(me, s.perms));
 
-  /* KANAF-ORD-0042 §2: بلاغ سلامة لا يفتحه أحد هو العطل نفسه طبقةً أعمق — فعدد ما لم
-     يُراجَع يظهر شارةً بجانب «بلاغات سند» في القائمة، ويُحدَّث مع كل تنقّل وبعد «رُوجع». */
-  const [sanadOpen, setSanadOpen] = useState(0);
+  /* عدد ما ينتظر المالك شارةً بجانب قسمه: بلاغات سند التي لم تُراجَع (KANAF-ORD-0042 §2 — بلاغ لا يفتحه
+     أحد هو العطل نفسه طبقةً أعمق)، والرسائل غير المقروءة. يُحدَّث مع كل تنقّل وبعد كل تغيير في القسمين. */
+  const [open, setOpen] = useState({});
   const canSanad = Boolean(me) && can(me, "sanad_reports:view");
+  const canMessages = Boolean(me) && can(me, "messages:view");
   useEffect(() => {
-    if (!canSanad) return undefined;
     let live = true;
-    const load = () => api.sanadReportsSummary().then((r) => { if (live) setSanadOpen(r.open || 0); }).catch(() => {});
+    const put = (key, n) => { if (live) setOpen((o) => ({ ...o, [key]: n || 0 })); };
+    const load = () => {
+      if (canSanad) api.sanadReportsSummary().then((r) => put("sanad-reports", r.open)).catch(() => {});
+      if (canMessages) api.messagesSummary().then((r) => put("messages", r.unread)).catch(() => {});
+    };
     load();
-    window.addEventListener("tanfs-admin-sanad-reports-changed", load);
-    return () => { live = false; window.removeEventListener("tanfs-admin-sanad-reports-changed", load); };
-  }, [canSanad, section]);
+    const events = ["tanfs-admin-sanad-reports-changed", "tanfs-admin-messages-changed"];
+    events.forEach((e) => window.addEventListener(e, load));
+    return () => { live = false; events.forEach((e) => window.removeEventListener(e, load)); };
+  }, [canSanad, canMessages, section]);
 
   /* قسم غير معروف أو خارج الصلاحية: إلى أول مسموح، بلا إضافة إلى سجلّ «رجوع». */
   useEffect(() => {
@@ -245,9 +255,9 @@ export default function App() {
                             <Icon size={16} strokeWidth={1.75} color={tone.fg} />
                           </span>
                           {s.label}
-                          {s.key === "sanad-reports" && sanadOpen > 0 && (
-                            <span data-testid="sanad-open-badge" className="mr-auto text-[10px] font-bold px-1.5 py-0.5 rounded-full"
-                              style={{ background: C.crisisSoft, color: C.crisis }} aria-label={`${sanadOpen} بلاغ لم يُراجَع`}>{sanadOpen}</span>
+                          {open[s.key] > 0 && BADGE[s.key] && (
+                            <span data-testid={BADGE[s.key].testid} className="mr-auto text-[11px] font-bold px-2 py-0.5 rounded-full"
+                              style={BADGE[s.key].style} aria-label={BADGE[s.key].say(open[s.key])}>{open[s.key]}</span>
                           )}
                         </Link>
                       );

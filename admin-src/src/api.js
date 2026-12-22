@@ -107,8 +107,10 @@ export const api = {
     req(`/users/${id}/subscription/refund`, { method: "POST", body: { amountSar } }),
 
   /* ---------- الرسائل ---------- */
-  // الصفحة تقول «أحدث 100 رسالة»؛ بلا pageSize كان الخادم يعيد 50 (افتراضيه)
-  listMessages: () => req("/messages?pageSize=100"),
+  listMessages: (params) => req("/messages", { params }),
+  messagesSummary: () => req("/messages/summary"),
+  getMessage: (id) => req(`/messages/${id}`),
+  replyMessage: (id, body) => req(`/messages/${id}/reply`, { method: "POST", body: { body } }),
   setMessageStatus: (id, status) => req(`/messages/${id}/status`, { method: "POST", body: { status } }),
 
   /* ---------- المحتوى ---------- */

@@ -1,14 +1,14 @@
 import React, { useState, useEffect, useRef } from "react";
 import {
   Eye, EyeOff, Ban, RotateCcw, CreditCard, Download, Bell, Mail, Smartphone, MessageCircle, MessageSquare, ExternalLink, X, KeyRound, Wand2,
-  CheckCircle2, AlertTriangle, UsersRound, Crown, UserPlus, MailWarning, User as UserIcon, Pencil, History, Phone, Globe, Cake, UserCheck, MailCheck,
+  UsersRound, Crown, UserPlus, MailWarning, User as UserIcon, Pencil, History, Phone, Globe, Cake, UserCheck, MailCheck,
   CalendarPlus, LogIn, ShieldAlert, Lock, Megaphone, CalendarClock, ShieldCheck, Copy, Activity,
 } from "lucide-react";
 import { api } from "../api.js";
 import { C, can, fmtDate, fmtDateTime, sectionTone } from "../theme.js";
 import {
-  Card, PageTitle, Button, Badge, Field, Input, Select, SearchBox, Spinner, Empty,
-  ErrorBar, Screen, ConfirmPrompt, Table, Tr, Td, Pager, useAsync, ValueDiff, Tiles,
+  PageTitle, Button, Badge, Field, Input, Select, SearchBox, Spinner, Empty,
+  ErrorBar, Screen, ConfirmPrompt, Table, Tr, Td, Pager, useAsync, ValueDiff, Tiles, InitialAvatar,
 } from "../ui.jsx";
 import { Link, useQueryState, navigate, href } from "../router.js";
 import { Compose } from "./Notifications.jsx";
@@ -88,19 +88,6 @@ const chStyle = (ch, off) => off
 const chFill = (ch, off) => off
   ? { background: "var(--ch-off-soft)", color: "var(--ch-off)", border: "1.5px dashed var(--ch-off-line)", cursor: "not-allowed" }
   : { background: `var(--ch-${ch})`, color: "var(--surface)", border: "1.5px solid transparent" };
-
-/* لون الصورة الرمزية ثابت للاسم نفسه (لا عشوائي بين التحديثات). */
-const AVATAR_TONES = ["var(--ch-email)", "var(--ch-push)", "var(--ch-sms)", "var(--ch-in_app)", "var(--sec-content)", "var(--sec-discounts)"];
-function InitialAvatar({ id, name, hasPhoto, size = 40 }) {
-  const [failed, setFailed] = useState(false);
-  const tone = AVATAR_TONES[[...String(id || name || "")].reduce((a, c) => (a + c.charCodeAt(0)) % 997, 0) % AVATAR_TONES.length];
-  const box = { width: size, height: size, borderRadius: size * 0.3, flex: "0 0 auto", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center",
-    background: tone, color: "var(--surface)", fontWeight: 700, fontSize: size * 0.4 };
-  if (hasPhoto && !failed) {
-    return <div style={box}><img src={`/admin/users/${id}/avatar`} alt="" width={size} height={size} style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={() => setFailed(true)} /></div>;
-  }
-  return <div style={box} aria-hidden="true">{(name || "").trim().charAt(0) || "؟"}</div>;
-}
 
 const SUB_TONE = { active: "green", trialing: "green", canceling: "amber", canceled_at_period_end: "amber", past_due: "amber", expired: "crisis", canceled: "crisis" };
 const SUB_LABEL = { active: "نشط", trialing: "تجريبي", canceling: "ملغى بنهاية المدة", canceled_at_period_end: "ملغى بنهاية المدة", past_due: "متأخر", expired: "منتهٍ", canceled: "ملغى" };

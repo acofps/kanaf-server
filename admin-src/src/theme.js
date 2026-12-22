@@ -174,13 +174,26 @@ export function fmtDate(v) {
   } catch { return "—"; }
 }
 
+/* التاريخ والوقت كما في fmtDate، والنصّ كله داخل عزلٍ من اليمين (U+2067…U+2069): بلا العزل كان
+   «ص» و«م» يبعثران التاريخ في أي خلية اتجاهها ltr. */
 export function fmtDateTime(v) {
-  if (!v) return "—";
-  try {
-    return new Date(v).toLocaleString("ar-SA-u-ca-gregory-nu-latn", {
-      year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit",
-    });
-  } catch { return "—"; }
+  const date = fmtDate(v);
+  if (date === "—") return date;
+  const d = new Date(v);
+  const h = d.getHours();
+  return `\u2067${date}، ${String(h % 12 || 12).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")} ${h < 12 ? "ص" : "م"}\u2069`;
+}
+
+/** «قبل 3 ساعات» — للوارد الذي يهمّ عمره لا تاريخه. بعد أسبوع يصير تاريخاً. */
+export function fmtAgo(v) {
+  const m = Math.floor((Date.now() - new Date(v).getTime()) / 60000);
+  if (!Number.isFinite(m)) return "—";
+  const say = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : n <= 10 ? `${n} ${few}` : `${n} ${many}`);
+  if (m < 1) return "الآن";
+  if (m < 60) return `قبل ${say(m, "دقيقة", "دقيقتين", "دقائق", "دقيقة")}`;
+  if (m < 1440) return `قبل ${say(Math.floor(m / 60), "ساعة", "ساعتين", "ساعات", "ساعة")}`;
+  if (m < 10080) return `قبل ${say(Math.floor(m / 1440), "يوم", "يومين", "أيام", "يوماً")}`;
+  return fmtDate(v);
 }
 
 /** ISO بإزاحة صريحة — الخادم يقارن بـnow() في UTC، وتخزين وقت

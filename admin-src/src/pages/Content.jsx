@@ -4,7 +4,7 @@ import { api } from "../api.js";
 import { Link, navigate, useQueryState } from "../router.js";
 import { C, CONTENT_TYPE_LABEL, REVIEW_LABEL, can, fmtDateTime, toIsoWithOffset, toLocalInput } from "../theme.js";
 import {
-  Card, PageTitle, Button, Badge, Field, Input, Textarea, Select, SearchBox, Spinner, Empty,
+  Card, PageTitle, Button, Badge, Field, Input, Select, SearchBox, Spinner, Empty,
   ErrorBar, Modal, Screen, ConfirmPrompt, Table, Td, Pager, useAsync,
 } from "../ui.jsx";
 

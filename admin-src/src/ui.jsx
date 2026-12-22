@@ -184,6 +184,19 @@ export function Tiles({ items, label }) {
   );
 }
 
+/* لون الصورة الرمزية ثابت للاسم نفسه (لا عشوائي بين التحديثات). */
+const AVATAR_TONES = ["var(--ch-email)", "var(--ch-push)", "var(--ch-sms)", "var(--ch-in_app)", "var(--sec-content)", "var(--sec-discounts)"];
+export function InitialAvatar({ id, name, hasPhoto, size = 40 }) {
+  const [failed, setFailed] = useState(false);
+  const tone = AVATAR_TONES[[...String(id || name || "")].reduce((a, c) => (a + c.charCodeAt(0)) % 997, 0) % AVATAR_TONES.length];
+  const box = { width: size, height: size, borderRadius: size * 0.3, flex: "0 0 auto", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center",
+    background: tone, color: "var(--surface)", fontWeight: 700, fontSize: size * 0.4 };
+  if (hasPhoto && !failed) {
+    return <div style={box}><img src={`/admin/users/${id}/avatar`} alt="" width={size} height={size} style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={() => setFailed(true)} /></div>;
+  }
+  return <div style={box} aria-hidden="true">{(name || "").trim().charAt(0) || "؟"}</div>;
+}
+
 export function ErrorBar({ error, onClose }) {
   if (!error) return null;
   return (
@@ -410,12 +423,12 @@ export function Td({ children, className = "", dir, style }) {
 
 export function Pager({ page, totalPages, total, onPage }) {
   if (!totalPages || totalPages <= 1) {
-    return <p className="text-[11px] mt-3" style={{ color: C.textFaint }}>{total ?? 0} سجل</p>;
+    return <p className="text-[11px] mt-3" style={{ color: C.textFaint }}>العدد: {total ?? 0}</p>;
   }
   return (
     <div className="flex items-center justify-between mt-4 gap-2">
       <span className="text-[11px]" style={{ color: C.textFaint }}>
-        صفحة {page} من {totalPages} · {total} سجل
+        صفحة {page} من {totalPages} · العدد: {total}
       </span>
       <div className="flex gap-2">
         <Button size="sm" variant="ghost" disabled={page <= 1} onClick={() => onPage(page - 1)}>السابق</Button>
