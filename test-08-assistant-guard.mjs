@@ -73,8 +73,9 @@ try {
   r = await call("POST", "/api/chat", { token: u.token, body: { messages: [{ role: "user", content: [{ type: "text", text: "أفكر في الانتحار" }] }] } });
   ok("V6 crisis inside block-array content still caught before validation", r.status === 200 && r.body.crisis === true);
 
+  await query(`UPDATE app_settings SET value = '"all_verified"'::jsonb WHERE key = 'assistant_access_policy'`); // 036 جعلت الافتراضي plus_only
   r = await call("POST", "/api/chat", { token: u.token, body: msg("كيف أنظم نومي؟") });
-  ok("P1 policy all_verified (default): verified user passes every gate and reaches the model call", r.status === 500 && r.body.error === "internal_error", `${r.status} ${JSON.stringify(r.body)}`);
+  ok("P1 policy all_verified (chosen from the panel): verified user passes every gate and reaches the model call", r.status === 500 && r.body.error === "internal_error", `${r.status} ${JSON.stringify(r.body)}`);
 
   await query(`UPDATE app_settings SET value = '"plus_only"'::jsonb WHERE key = 'assistant_access_policy'`);
   r = await call("POST", "/api/chat", { token: v.token, body: msg("هلا") });

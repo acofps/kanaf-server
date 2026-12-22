@@ -8,7 +8,7 @@ import { requireDedicatedDatabase } from "./test-support/guard.mjs"; // KANAF-OR
  *   • الكتالوج العام لا يحمل نص محتوى: بيانات عرض فقط (عنوان/تصنيف/طبقة).
  *   • مسارات المتابعة (إكمال يوم/حفظ مسودة/حالة/تعديل دفتر) بلا تسجيل سابق ← 404، بلا محتوى.
  *   • سند (/api/chat و /api/plan) يتبع app_settings.assistant_access_policy:
- *       all_verified (الافتراضي) ← يعبر البوابة إلى نداء النموذج (500 هنا: الشبكة محجوبة في الاختبار)؛
+ *       all_verified (إن اختاره المالك؛ والافتراضي plus_only منذ 036) ← يعبر البوابة إلى نداء النموذج (500 هنا: الشبكة محجوبة في الاختبار)؛
  *       plus_only ← 402 بلا رد. القيمة قرار تجاري للمالك (D-02)، لا يغيّرها هذا الأمر.
  *   • مشترك مستحق (ضابط) يبدأ محتوى تنفس+ ← 201.
  * أسطر MEASURE تسجّل ما لا يحكم عليه هذا الأمر (مشترك انتهى اشتراكه يتابع رحلة بدأها).
@@ -128,11 +128,12 @@ try {
   /* ===== A: سند ===== */
   const { rows: [pol] } = await query(`SELECT value FROM app_settings WHERE key = 'assistant_access_policy'`);
   measure("A0 assistant_access_policy in the migrated template", J(pol?.value ?? null));
+  await query(`UPDATE app_settings SET value = '"all_verified"'::jsonb WHERE key = 'assistant_access_policy'`);
   r = await call("POST", "/api/chat", { token: n.token, body: { messages: [{ role: "user", content: "هلا" }] } });
   const chatDefault = r;
   r = await call("POST", "/api/plan", { token: n.token, body: { dataNote: "ملاحظة" } });
   const planDefault = r;
-  ok("A1 policy all_verified (default): Sanad chat/plan pass the gate for a non-subscriber (reach the model call → 500 here, network blocked)",
+  ok("A1 policy all_verified (chosen from the panel): Sanad chat/plan pass the gate for a non-subscriber (reach the model call → 500 here, network blocked)",
     chatDefault.status === 500 && planDefault.status >= 500 && !("reply" in chatDefault.body), J({ chat: [chatDefault.status, chatDefault.text], plan: [planDefault.status, planDefault.text] }));
   await query(`UPDATE app_settings SET value = '"plus_only"'::jsonb WHERE key = 'assistant_access_policy'`);
   const chatPlus = await call("POST", "/api/chat", { token: n.token, body: { messages: [{ role: "user", content: "هلا" }] } });

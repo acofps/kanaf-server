@@ -242,7 +242,7 @@ export const SETTINGS_REGISTRY = [
     key: "assistant_access_policy", label: "من يصل إلى سند والخطة الأسبوعية",
     source: "app_settings", editPerm: "app_settings:edit", wired: true,
     readBy: ["assistant/guard.js (/api/chat و /api/plan)"],
-    note: "all_verified = أي حساب موثّق (السلوك الحالي، الافتراضي). plus_only = مشترك تنفس+ مستحق فقط؛ غيره يأخذ 402. مسار الأمان العام لا يمر بهذا الإعداد إطلاقاً. اختيار القيمة قرار تجاري للمالك (D-02 في KANAF-ORD-0001) — وتحذير موثق: ربط التجربة بتاريخ التسجيل ينزع سند فجأة ممن تجاوز 14 يوماً.",
+    note: "plus_only = مشترك تنفس+ مستحق فقط؛ غيره يأخذ 402 (قرار المالك 2026-12-22، KANAF-ORD-0050). all_verified = أي حساب موثّق — يفتح كلفة النموذج لغير المشتركين. مسار الأمان العام لا يمر بهذا الإعداد إطلاقاً.",
   },
 
   {
