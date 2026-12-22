@@ -165,7 +165,7 @@ table.kt tbody tr.kt-on { background: var(--table-on); }
 .kv-row > dt { margin: 0; font-size: 12px; font-weight: 600; color: var(--text-muted); text-align: left; }
 .kv-row > dd { margin: 0; font-size: 13px; color: var(--text); text-align: right; min-width: 0; overflow-wrap: anywhere; }
 /* لمس 44×44 في صفحة المستخدم (ب-1 البند 6): الأزرار والتبويبات وروابط الأفعال. */
-.u-touch button, .u-touch .u-tab, .u-touch a.kt-act { min-height: 44px; min-width: 44px; }
+.u-touch button, .u-touch .u-tab, .u-touch a.kt-act { min-height: 44px !important; min-width: 44px; }
 .u-touch .u-tab { display: inline-flex; align-items: center; justify-content: center; }
 @media (max-width: 640px) {
   .kv-row { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }

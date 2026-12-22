@@ -194,12 +194,13 @@ function TaxSection({ section, registryFor, toast, onSaved }) {
     setBusy(true); setErr("");
     try {
       await api.saveTaxSettings({ legalName: legalName.trim(), vatNumber: vatNumber.trim(), address: address.trim() });
- toast("حُفظت البيانات الضريبية."); onSaved();
+      toast("حُفظت البيانات الضريبية."); onSaved();
     } catch (e) { setErr(e?.arabic || "تعذّر الحفظ."); }
     finally { setBusy(false); }
   };
 
   return (
+    <div data-section="tax">
     <Card className="mb-4">
       <SectionHead icon={Landmark} tone="invoices" title="البيانات الضريبية للبائع">تظهر في كل فاتورة تصدر بعد الحفظ.</SectionHead>
       <Notice tone="amber" icon={AlertTriangle}>اكتب الاسم النظامي والرقم الضريبي كما في شهادة التسجيل الضريبي حرفاً بحرف: يدخلان في رمز QR، وأي اختلاف يجعل الفاتورة مخالفة.</Notice>
@@ -231,6 +232,7 @@ function TaxSection({ section, registryFor, toast, onSaved }) {
         <p className="text-[10px] mt-3" style={{ color: C.textFaint }}>آخر تعديل: {fmtDateTime(v.updated_at)}</p>
       )}
     </Card>
+    </div>
   );
 }
 

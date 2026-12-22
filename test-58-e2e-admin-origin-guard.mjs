@@ -58,13 +58,13 @@ try {
   /* P2 */
   await page.goto(`${B}/settings`);
   await page.waitForSelector("text=البيانات الضريبية للبائع", { timeout: 15000 });
-  const legal = page.locator('div:has(> h3:text("البيانات الضريبية للبائع")) input').first();
+  const legal = page.locator('[data-section="tax"] input').first();
   const before = await legal.inputValue();
   ok("P2 صفحة «الإعدادات» تُقرأ وتعرض القيمة المخزّنة", before === "اسم قبل الحارس", JSON.stringify(before));
 
   /* P3 */
   await legal.fill("اسم بعد الحارس");
-  await page.locator('div:has(> h3:text("البيانات الضريبية للبائع")) button:has-text("حفظ")').click();
+  await page.locator('[data-section="tax"] button:has-text("حفظ")').click();
   await page.waitForSelector("text=حُفظت البيانات الضريبية.", { timeout: 15000 });
   const { rows: [t] } = await query(`SELECT legal_name FROM tax_settings WHERE singleton`);
   ok("P3 تغيير إعداد من اللوحة يُحفظ في القاعدة", t.legal_name === "اسم بعد الحارس", JSON.stringify(t));

@@ -3,7 +3,7 @@ import { UserMinus, Hourglass, ShieldOff } from "lucide-react";
 import { api } from "../api.js";
 import { C } from "../theme.js";
 import { Card, PageTitle, Badge, Spinner, Empty, ErrorBar, Table, Td, Pager, Tiles, useAsync } from "../ui.jsx";
-import { useQueryState } from "../router.js";
+import { navigate, useQueryState } from "../router.js";
 
 /* ============================================================
    الأعضاء الملغون — KANAF-ORD-0013 §8 (قرار المالك: الاحتفاظ بلا هوية)
@@ -27,7 +27,7 @@ export default function CancelledMembers() {
       <PageTitle title="الأعضاء الملغون" subtitle="سجلّ مجهول لا يُردّ إلى صاحبه: لا اسم ولا بريد ولا معرّف حساب. والفواتير الصادرة خارج هذا القسم، باقية كما صدرت." />
       <Tiles items={[
         { key: "done", label: "أُزيلت بياناتهم نهائياً", value: d?.total, icon: UserMinus, tone: "cancelled-members" },
-        { key: "wait", label: "بانتظار الحذف النهائي", value: d?.pendingPurge, icon: Hourglass, tone: "amber" },
+        { key: "wait", label: "بانتظار الحذف النهائي", value: d?.pendingPurge, icon: Hourglass, tone: "amber", hint: d?.pendingPurge ? "اضغط لفتح هذه الحسابات وإتمام حذفها" : undefined, onClick: d?.pendingPurge ? () => navigate("/users?status=deleted") : undefined },
       ]} />
       <p className="flex items-start gap-2 text-[12px] leading-6 mb-4" style={{ color: C.textMuted }}>
         <ShieldOff size={15} className="shrink-0 mt-1" />
