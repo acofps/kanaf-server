@@ -24,7 +24,7 @@ try {
   ok("F2 الاسم التجاري وتذييل التسويق على قاعدة جديدة بالاسم الرسمي", await setting("app_public_name") === "تنفس بحرية" && await setting("marketing_email_footer") === "وصلتك هذه الرسالة لأنك مسجّل في تنفس بحرية.");
   ok("F3 لاحقة البائع على قاعدة جديدة بالاسم الرسمي (DB006 زرع القديم ثم صحّحه DB007)", await suffix() === "( خدمات منصة تنفس بحرية )", await suffix());
   const { rows: [mp] } = await query(`SELECT features FROM subscription_plans WHERE plan_key = 'monthly'`);
-  ok("F4 ميزات الباقة المزروعة بالاسم الرسمي وترتيبها محفوظ", mp.features[0] === "كل أدوات تنفس بحرية الأربع" && mp.features[1] === "بوصلة تنفس بحرية الكاملة" && mp.features[3] === "مناقشة سند غير محدودة", JSON.stringify(mp.features));
+  ok("F4 ميزات الباقة المزروعة بالاسم الرسمي وترتيبها محفوظ", mp.features[0] === "كل أدوات تنفس بحرية الأربع" && mp.features[1] === "بوصلة تنفس بحرية الكاملة" && mp.features[3] === "مناقشة سند يومياً", JSON.stringify(mp.features));
 
   /* ---------- P) حالة تشبه الإنتاج ---------- */
   await query(`UPDATE app_settings SET value = '"كنف"'::jsonb WHERE key = 'app_public_name'`);
