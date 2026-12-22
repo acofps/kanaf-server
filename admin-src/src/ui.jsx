@@ -13,7 +13,7 @@ export function Card({ children, className = "", style = {} }) {
   return (
     <div
       className={`rounded-2xl p-5 ${className}`}
-      style={{ background: C.surface, border: `1px solid ${C.line}`, ...style }}
+      style={{ background: C.surface, border: `1px solid ${C.line}`, boxShadow: "var(--card-shadow)", ...style }}
     >
       {children}
     </div>
