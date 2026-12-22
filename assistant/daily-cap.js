@@ -25,7 +25,7 @@ const limit = (name, fallback) => {
   return fallback;
 };
 export const DAILY_LIMITS = {
-  chat: limit("CHAT_MAX_PER_DAY", 60),
+  chat: limit("CHAT_MAX_PER_DAY", 100),
   plan: limit("PLAN_MAX_PER_DAY", 10),
   global: limit("ASSISTANT_GLOBAL_MAX_PER_DAY", 2000),
 };

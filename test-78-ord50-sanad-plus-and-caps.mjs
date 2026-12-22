@@ -52,6 +52,10 @@ await step("P0", async () => {
   const { rows } = await query(`SELECT value FROM app_settings WHERE key = 'assistant_access_policy'`);
   ok("P0 بعد الترحيلات: السياسة plus_only", rows[0]?.value === "plus_only", JSON.stringify(rows[0]));
 });
+await step("P12", async () => {
+  const { rows } = await query(`SELECT array_to_string(features, '|') AS f, price_sar FROM subscription_plans WHERE plan_key = 'monthly'`);
+  ok("P12 ميزات الباقة لا تَعِد بسند «غير محدودة»، والسعر لم يُمسّ (038)", rows[0].f.includes("مناقشة سند يومياً") && !rows[0].f.includes("غير محدودة") && Number(rows[0].price_sar) === 29, JSON.stringify(rows[0]));
+});
 await step("P1", async () => {
   const x = await chat(free), y = await plan(free);
   ok("P1 غير مشترك ← /api/chat و/api/plan يردّان 402", x.status === 402 && y.status === 402 && x.body.error === "subscription_required", `${x.status}/${y.status}`);
@@ -130,7 +134,7 @@ await step("P11", async () => {
   process.env.CHAT_MAX_PER_DAY = "abc"; process.env.PLAN_MAX_PER_DAY = "-1";
   const bad = (await import("./assistant/daily-cap.js?bad=1")).DAILY_LIMITS;
   Object.assign(process.env, keep);
-  ok("P11 الافتراضي 60/10/2000، وقيمة غير صالحة تعود إليه", JSON.stringify([d, bad]) === JSON.stringify([{ chat: 60, plan: 10, global: 2000 }, { chat: 60, plan: 10, global: 2000 }]), JSON.stringify([d, bad]));
+  ok("P11 الافتراضي 100/10/2000، وقيمة غير صالحة تعود إليه", JSON.stringify([d, bad]) === JSON.stringify([{ chat: 100, plan: 10, global: 2000 }, { chat: 100, plan: 10, global: 2000 }]), JSON.stringify([d, bad]));
 });
 await step("P10", async () => {
   const { buildUserExport, purgeDeletedAccount } = await import("./userdata/account.js");
