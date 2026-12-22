@@ -7,7 +7,8 @@ import { expectedUnavailable } from "../ops/http-errors.js";
    نافذة ربع الساعة (guard.js) تمنع الاندفاع ولا تمنع الكلفة: 40 محادثة كل ربع
    ساعة ≈ 3,800 نداء في اليوم لمستخدم واحد. هنا سقفان فوقها:
      • لكل مستخدم في اليوم: CHAT_MAX_PER_DAY · PLAN_MAX_PER_DAY        ← 429
-     • لكل المستخدمين معًا: ASSISTANT_GLOBAL_MAX_PER_DAY               ← 503
+     • لكل المستخدمين معًا: إعداد اللوحة assistant_global_daily_cap    ← 503
+       (يُقرأ في كل نداء فيسري فورًا؛ وASSISTANT_GLOBAL_MAX_PER_DAY بديله إن غاب الصفّ أو فسدت قيمته)
    سقف 0 يوقف النداءات كلها. وقيمة غير صالحة في متغيّر البيئة تعود للافتراضي (لا سقف مفتوحًا بخطأ كتابة).
 
    • العدّ في القاعدة (037): يصمد لإعادة التشغيل ولتعدّد النسخ.
@@ -34,6 +35,13 @@ export const DAILY_LIMITS = {
 export const USER_CAP_MESSAGE = "وصلت حدّ اليوم من محادثات سند. ترجع لك بكرة — وبقية أدوات تنفّس+ شغّالة الحين.";
 export const GLOBAL_CAP_MESSAGE = "سند مزحوم الحين. جرّب بعد شوي — وأدواتك الثانية شغّالة.";
 
+/** السقف العام الساري: إعداد اللوحة، وإلا متغيّر البيئة/الافتراضي. */
+export async function getGlobalDailyCap(runner = { query }) {
+  const { rows } = await runner.query(`SELECT value FROM app_settings WHERE key = 'assistant_global_daily_cap'`);
+  const v = rows[0]?.value;
+  return Number.isInteger(v) && v >= 0 ? v : DAILY_LIMITS.global;
+}
+
 /* الزمن من هنا وحده — يحقنه الاختبار عند حدّ منتصف الليل. */
 export const clock = { now: () => new Date() };
 
@@ -54,6 +62,7 @@ export async function takeDailyCall(userId, kind) {
   if (kind !== "chat" && kind !== "plan") throw new Error("assistant_kind_invalid");
   const day = riyadhDay();
   if (DAILY_LIMITS[kind] === 0) return "user";
+  let globalCap;
   try {
     await withTransaction(async (client) => {
       const u = await client.query(
@@ -61,11 +70,12 @@ export async function takeDailyCall(userId, kind) {
          ON CONFLICT (day, user_id, kind) DO UPDATE SET calls = d.calls + 1 WHERE d.calls < $4
          RETURNING calls`, [day, userId, kind, DAILY_LIMITS[kind]]);
       if (!u.rowCount) throw REFUSED.user;
-      if (DAILY_LIMITS.global === 0) throw REFUSED.global;
+      globalCap = await getGlobalDailyCap(client);
+      if (globalCap === 0) throw REFUSED.global;
       const g = await client.query(
         `INSERT INTO assistant_daily_total AS t (day, calls) VALUES ($1, 1)
          ON CONFLICT (day) DO UPDATE SET calls = t.calls + 1 WHERE t.calls < $2
-         RETURNING calls`, [day, DAILY_LIMITS.global]);
+         RETURNING calls`, [day, globalCap]);
       if (!g.rowCount) throw REFUSED.global;
     });
     return null;
@@ -77,7 +87,7 @@ export async function takeDailyCall(userId, kind) {
        ON CONFLICT (day) DO UPDATE SET capped_at = now() WHERE t.capped_at IS NULL
        RETURNING calls`, [day]);
     if (first.rowCount) {
-      console.error(`[assistant] القاطع العام: بلغت نداءات يوم ${day} السقف ${DAILY_LIMITS.global} (ASSISTANT_GLOBAL_MAX_PER_DAY) — تُرفض نداءات سند والخطة الجديدة إلى منتصف الليل بتوقيت الرياض`);
+      console.error(`[assistant] القاطع العام: بلغت نداءات يوم ${day} السقف ${globalCap} (الإعدادات ← assistant_global_daily_cap) — تُرفض نداءات سند والخطة الجديدة إلى منتصف الليل بتوقيت الرياض`);
     }
     return "global";
   }

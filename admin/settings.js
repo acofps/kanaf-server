@@ -246,6 +246,13 @@ export const SETTINGS_REGISTRY = [
   },
 
   {
+    key: "assistant_global_daily_cap", label: "الحد اليومي لطلبات سند — لجميع المشتركين معاً",
+    source: "app_settings", editPerm: "app_settings:edit", wired: true,
+    readBy: ["assistant/daily-cap.js (/api/chat و /api/plan)"],
+    note: "مجموع محادثات سند والخطط الأسبوعية في اليوم لكل المشتركين، من 0 إلى 100000. يسري فور الحفظ. إذا بلغه المجموع توقف سند عن الجميع إلى منتصف الليل بتوقيت الرياض. 0 = إيقاف سند كلياً. رفعه يرفع أقصى فاتورة يومية ممكنة للنموذج. مسار الأمان لا يتأثر بهذا الحد إطلاقاً.",
+  },
+
+  {
     key: "admin_session_minutes", label: "عمر جلسة الإدارة (بالدقائق)",
     source: "app_settings", editPerm: "app_settings:edit", wired: true,
     readBy: ["admin/auth.js (issueAccessToken + كوكي الوصول)"],
@@ -298,6 +305,9 @@ const APP_SETTING_VALIDATORS = {
 
   assistant_access_policy: (v) =>
     v === "all_verified" || v === "plus_only" ? { value: v } : { error: "invalid_assistant_policy" },
+
+  assistant_global_daily_cap: (v) =>
+    Number.isInteger(v) && v >= 0 && v <= 100000 ? { value: v } : { error: "assistant_global_cap_0_to_100000" },
 
   whatsapp_enabled: (v) =>
     typeof v === "boolean" ? { value: v } : { error: "value_must_be_boolean" },

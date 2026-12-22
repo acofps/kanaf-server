@@ -105,6 +105,13 @@ try {
   ok("A3 its cookie Max-Age is 7 minutes too", /kanaf_admin_access=[^;]+;[^,]*Max-Age=420/.test(setCookie), setCookie.slice(0, 160));
   await query(`UPDATE app_settings SET value='15'::jsonb WHERE key='admin_session_minutes'`); await refreshAdminSessionMinutes();
 
+  /* 039 — السقف العام اليومي لسند */
+  const badCaps = await Promise.all([-1, 1.5, 100001, "2000", null].map((v) => put("assistant_global_daily_cap", v)));
+  ok("G1 global Sanad cap refuses negative / fraction / above 100000 / text / null", badCaps.every((x) => x.status === 400 && x.body.error === "assistant_global_cap_0_to_100000"), JSON.stringify(badCaps.map((x) => x.status)));
+  r = await put("assistant_global_daily_cap", 3500);
+  const { getGlobalDailyCap } = await import("./assistant/daily-cap.js");
+  ok("G2 the owner saves 3500 from the panel and it is the cap in force at once", r.status === 200 && r.body.setting?.wired === true && (await getGlobalDailyCap()) === 3500, JSON.stringify(r.body).slice(0, 160));
+
   /* R15-21 — مسح رقم واتساب (الخادم) */
   await put("whatsapp_number", "966500000000"); await put("whatsapp_enabled", true);
   r = await call("GET", "/api/support-info");
