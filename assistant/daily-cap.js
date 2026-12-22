@@ -1,4 +1,5 @@
 import { query, withTransaction } from "../db/pool.js";
+import { expectedUnavailable } from "../ops/http-errors.js";
 
 /* ============================================================
    سقف اليوم لنداءات النموذج، والقاطع العام — KANAF-ORD-0050 §3
@@ -91,7 +92,7 @@ export async function chargeDailyCall(req, res, kind) {
     res.setHeader("Retry-After", String(wait));
     res.status(429).json({ error: "assistant_daily_limit", message: USER_CAP_MESSAGE, retryAfterSeconds: wait });
   } else {
-    res.status(503).json({ error: "assistant_busy", message: GLOBAL_CAP_MESSAGE });
+    expectedUnavailable(res, 503, { error: "assistant_busy", message: GLOBAL_CAP_MESSAGE }); // حالة معلنة لا عطب؛ والسجل كُتب مرة لليوم
   }
   return false;
 }
