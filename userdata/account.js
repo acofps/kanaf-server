@@ -373,7 +373,7 @@ userAccountRouter.post("/export", requireVerifiedUser, async (req, res) => {
     await verifyPasswordOf(req.userId, req.body?.password);
     const data = await buildUserExport(req.userId);
     res.setHeader("Cache-Control", "no-store");
-    res.setHeader("Content-Disposition", `attachment; filename="kanaf-my-data-${new Date().toISOString().slice(0, 10)}.json"`);
+    res.setHeader("Content-Disposition", `attachment; filename="tanfs-my-data-${new Date().toISOString().slice(0, 10)}.json"`);
     res.json(data);
   } catch (err) { fail(res, err, "export"); }
 });
