@@ -6,6 +6,7 @@ import { sendEmail } from "../mail/send.js";
 import { serviceEmailExtra } from "../notifications/email-template.js";
 import { readPaging, likeTerm } from "./filters.js";
 import { EMAIL_RE } from "../mail/address.js";
+import { entitledSql } from "../billing/subscription.js";
 
 /* ============================================================
    رسائل التواصل والردّ عليها — KANAF-ORD-0053
@@ -18,6 +19,13 @@ import { EMAIL_RE } from "../mail/address.js";
 export const messagesRouter = express.Router();
 const STATUSES = ["unread", "read", "replied"];
 export const REPLY_MAX = 5000;
+
+/* باقة صاحب البريد إن كان مشتركاً الآن — الباقة السنوية تَعِد بـ«أولوية بدعم العملاء»، فتظهر رسائلها بشارة
+   وتتقدّم ما لم يُقرأ. لمن يملك users:view وحده. */
+const planOfSender = `(SELECT json_build_object('name', sp.name, 'priority', sp.duration_days >= 300)
+   FROM users u JOIN subscriptions s ON s.user_id = u.id JOIN subscription_plans sp ON sp.plan_key = s.plan_id
+  WHERE LOWER(u.email) = LOWER(TRIM(m.email)) AND u.deleted_at IS NULL AND u.email_verified_at IS NOT NULL AND ${entitledSql("s")}
+  ORDER BY sp.duration_days DESC LIMIT 1)`;
 
 // GET /admin/messages/summary — العدد وحده لشارة القائمة الجانبية
 messagesRouter.get("/messages/summary", requireAdminAuth, requirePermission("messages:view"), async (req, res) => {
@@ -35,10 +43,12 @@ messagesRouter.get("/messages", requireAdminAuth, requirePermission("messages:vi
     const q = String(req.query.q || "").trim().slice(0, 100);
     const where = `($1::text IS NULL OR status = $1) AND ($2::text IS NULL OR name ILIKE $2 OR email ILIKE $2 OR message ILIKE $2)`;
     const params = [status, q ? likeTerm(q) : null];
+    const seesUsers = req.admin.can("users:view");
     const [{ rows: [{ total }] }, { rows }, { rows: [counts] }] = await Promise.all([
       query(`SELECT count(*)::int AS total FROM contact_messages WHERE ${where}`, params),
-      query(`SELECT id, name, email, message, status, created_at FROM contact_messages WHERE ${where}
-              ORDER BY created_at DESC, id LIMIT $3 OFFSET $4`, [...params, pageSize, offset]),
+      query(`SELECT * FROM (SELECT m.id, m.name, m.email, m.message, m.status, m.created_at, ${seesUsers ? planOfSender : "NULL::json"} AS plan
+                              FROM contact_messages m WHERE ${where}) t
+              ORDER BY (status = 'unread' AND COALESCE((plan->>'priority')::boolean, false)) DESC, created_at DESC, id LIMIT $3 OFFSET $4`, [...params, pageSize, offset]),
       query(`SELECT count(*)::int AS all, count(*) FILTER (WHERE status = 'unread')::int AS unread,
                     count(*) FILTER (WHERE status = 'read')::int AS read, count(*) FILTER (WHERE status = 'replied')::int AS replied
                FROM contact_messages`),
@@ -58,7 +68,7 @@ messagesRouter.get("/messages/:id", requireAdminAuth, requirePermission("message
          FROM contact_message_replies r LEFT JOIN admin_users a ON a.id = r.admin_user_id
         WHERE r.message_id = $1 ORDER BY r.created_at`, [message.id]);
     let member = null;
-    if (req.admin.permissions?.includes("users:view")) {
+    if (req.admin.can("users:view")) {
       const { rows } = await query(`SELECT id, name FROM users WHERE LOWER(email) = LOWER($1) AND deleted_at IS NULL LIMIT 1`, [message.email.trim()]);
       member = rows[0] || null;
     }

@@ -63,6 +63,7 @@ export default function Messages({ me, toast, route = [] }) {
                     <span className="mt-1.5 flex items-center gap-2">
                       {m.status === "unread" && <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 8, background: C.teal }} />}
                       <Badge color={STATUS[m.status]?.color}>{STATUS[m.status]?.label || m.status}</Badge>
+                      {m.plan && <Badge color="gold">{m.plan.priority ? "أولوية · " : ""}{m.plan.name}</Badge>}
                     </span>
                   </span>
                 </Link>

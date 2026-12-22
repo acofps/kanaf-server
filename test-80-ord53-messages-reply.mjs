@@ -45,6 +45,9 @@ try {
   ok("L3 شارة غير المقروء", (await call("GET", "/admin/messages/summary")).body.unread === 3);
   r = await call("GET", `/admin/messages/${m1}`);
   ok("L4 الرسالة تعرف صاحب البريد المسجّل بلا فرق حالة الأحرف", r.body.member?.id === u.id && r.body.replies.length === 0, JSON.stringify(r.body));
+  await query(`INSERT INTO subscriptions (user_id, plan_id, status, started_at, current_period_end) VALUES ($1,'annual','active',now(),now()+interval '300 days')`, [u.id]);
+  r = await call("GET", "/admin/messages");
+  ok("L6 مشترك السنوية: شارة أولوية ورسالته غير المقروءة أولاً وإن كانت الأقدم", r.body.messages[0].id === m1 && r.body.messages[0].plan?.priority === true && r.body.messages[1].plan === null, JSON.stringify(r.body.messages?.map((x) => x.plan)));
   ok("L5 غير موجودة → 404", (await call("GET", "/admin/messages/00000000-0000-4000-8000-000000000000")).status === 404);
 
   ok("R1 ردّ فارغ → 400", (await call("POST", `/admin/messages/${m1}/reply`, { body: "   " })).body.error === "reply_required");
