@@ -15,6 +15,7 @@ import { withDocumentSlot } from "../invoicing/slot.js";
 import { executeRefund } from "../payments/refund.js";
 import { billingRouter } from "./billing.js";
 import { entitledSql, effectiveStatusSql } from "../billing/subscription.js";
+import { getGlobalDailyCap, riyadhDay } from "../assistant/daily-cap.js";
 import { getBillingSettings } from "../billing/config.js";
 
 export const adminRouter = express.Router();
@@ -239,7 +240,38 @@ adminRouter.get("/overview", requireAdminAuth, requirePermission("overview:view"
       ));
     }
 
-    const [userCount, activeSubs, unreadMessages, crisisEvents, money] = await Promise.all(tasks);
+    /* KANAF-ORD-0052 — مؤشرات الاتجاه: أعداد مجمّعة لكل يوم، بلا هوية ولا نصّ ولا محتوى نفسي.
+       كل يوم من الثلاثين له صفّ (صفر حين لا شيء)، فلا يُقرأ الغياب فجوةً. الأيام بالمنطقة نفسها. */
+    const today = riyadhDay();
+    const canSanad = req.admin.can("sanad_reports:view");
+    const extra = Promise.all([
+      query(
+        `SELECT to_char(g.d, 'YYYY-MM-DD') AS day,
+                (SELECT count(*)::int FROM users u WHERE u.deleted_at IS NULL AND (u.created_at AT TIME ZONE $1)::date = g.d) AS signups,
+                COALESCE((SELECT t.calls FROM assistant_daily_total t WHERE t.day = g.d), 0) AS sanad
+           FROM (SELECT ((now() AT TIME ZONE $1)::date - n) AS d FROM generate_series(0, 29) n) g
+          ORDER BY g.d`, [tz]),
+      query(`SELECT count(DISTINCT s.user_id)::int AS n FROM user_sessions s JOIN users u ON u.id = s.user_id AND u.deleted_at IS NULL
+              WHERE GREATEST(s.created_at, s.last_used_at) >= now() - interval '7 days'`),
+      query(`SELECT count(*)::int AS n FROM subscriptions WHERE started_at >= ${rangeStart}`, [tz]),
+      query(
+        `SELECT s.plan_id AS plan_key, COALESCE(p.name, s.plan_id) AS name, count(*)::int AS n FROM (
+           SELECT DISTINCT ON (user_id) id, user_id, plan_id, status, current_period_end
+           FROM subscriptions ORDER BY user_id, created_at DESC
+         ) s LEFT JOIN subscription_plans p ON p.plan_key = s.plan_id
+          WHERE ${entitledSql("s")} GROUP BY 1, 2 ORDER BY 3 DESC, 1`),
+      query(`SELECT COALESCE((SELECT calls FROM assistant_daily_total WHERE day = $1), 0) AS n`, [today]),
+      getGlobalDailyCap(),
+      canSanad ? query(`SELECT count(*)::int AS n FROM sanad_safety_reports WHERE reviewed_at IS NULL`) : null,
+      // المال اليومي لمن يملك صلاحيته وحده — لا يُستعلَم لغيره (القاعدة أعلاه).
+      wantsRevenue ? query(
+        `SELECT to_char((COALESCE(captured_at, created_at) AT TIME ZONE $1)::date, 'YYYY-MM-DD') AS day,
+                SUM(COALESCE(amount, 0)) FILTER (WHERE status IN ('paid','refunded','partially_refunded')) - SUM(COALESCE(refunded_amount, 0)) AS net
+           FROM payments WHERE COALESCE(captured_at, created_at) >= ${rangeStart} GROUP BY 1`, [tz]) : null,
+    ]);
+
+    const [userCount, activeSubs, unreadMessages, crisisEvents, money] = await Promise.all(tasks).catch((e) => { extra.catch(() => {}); throw e; });
+    const [daily, active7, newSubs, byPlan, sanadToday, sanadCap, sanadOpen, moneyDaily] = await extra;
 
     const body = {
       totalUsers: userCount.rows[0].n,
@@ -247,9 +279,17 @@ adminRouter.get("/overview", requireAdminAuth, requirePermission("overview:view"
       unreadMessages: unreadMessages.rows[0].n,
       crisisEventsLast30Days: crisisEvents.rows,
       range: { days: 30, timezone: tz },
+      activeUsersLast7Days: active7.rows[0].n,
+      newSubscriptionsLast30Days: newSubs.rows[0].n,
+      activeByPlan: byPlan.rows,
+      sanadToday: { calls: sanadToday.rows[0].n, cap: sanadCap },
+      daily: daily.rows,
+      ...(canSanad ? { openSanadReports: sanadOpen.rows[0].n } : {}),
     };
 
     if (wantsRevenue) {
+      const netOf = Object.fromEntries(moneyDaily.rows.map((r) => [r.day, Number(Number(r.net || 0).toFixed(2))]));
+      body.dailyNetRevenue = daily.rows.map((r) => netOf[r.day] || 0);
       const m = money.rows[0];
       body.last30Days = {
         grossRevenue: Number(Number(m.gross).toFixed(2)),

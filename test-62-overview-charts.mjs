@@ -60,7 +60,7 @@ async function shoot(ctxOpts, login, name, dark = false) {
   const page = await ctx.newPage();
   await page.goto(`${B}/`); await page.fill('input[type="email"]', login.email); await page.fill('input[type="password"]', PW); await page.click('button[type="submit"]');
   await page.waitForTimeout(800);
-  await page.goto(`${B}/overview`); await page.waitForSelector("h2:has-text(\"نظرة عامة\")"); await page.waitForTimeout(700);
+  await page.goto(`${B}/overview`); await page.waitForSelector(".ov-hero"); await page.waitForTimeout(700);
   await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage: true });
   const info = await page.evaluate(() => {
     const txt = document.body.innerText;
@@ -109,7 +109,23 @@ try {
   ok("V0 الخادم: 244 إجمالي، 59 مستردّ، 185 صافي، 2 فاشلة، 5 مستخدمين، 3 فعّالة، 11 إشارة",
     L.grossRevenue === 244 && L.refunds === 59 && L.netRevenue === 185 && L.failedPayments === 2 && p.body.totalUsers === 5 && p.body.activeSubscriptions === 3
     && p.body.crisisEventsLast30Days.reduce((s, r) => s + r.n, 0) === 11, JSON.stringify(p.body));
+  /* KANAF-ORD-0052 — المؤشرات */
+  await query(`UPDATE users SET created_at = now() - interval '40 days' WHERE id = $1`, [uids[0]]);
+  await query(`UPDATE users SET created_at = now() - interval '3 days' WHERE id = ANY($1)`, [uids.slice(1, 3)]);
+  await query(`INSERT INTO user_sessions (user_id, token_hash, expires_at, created_at, last_used_at) VALUES ($1,'t1',now()+interval '9 days', now(), NULL), ($1,'t2',now()+interval '9 days', now(), now()), ($2,'t3',now()+interval '9 days', now()-interval '20 days', now()-interval '10 days'), ($3,'t4',now()+interval '9 days', now(), NULL)`, [uids[0], uids[1], uids[5]]);
+  await query(`INSERT INTO assistant_daily_total (day, calls) VALUES ((now() AT TIME ZONE 'Asia/Riyadh')::date, 1700), ((now() AT TIME ZONE 'Asia/Riyadh')::date - 1, 40), ((now() AT TIME ZONE 'Asia/Riyadh')::date - 45, 999)`);
+  await query(`INSERT INTO contact_messages (name, email, message) VALUES ('سارة', 'c.o52@example.com', 'سؤال')`);
+  await query(`INSERT INTO sanad_safety_reports (user_id, reply_text, reply_sha256) VALUES ($1, 'جواب', repeat('a',64))`, [uids[0]]);
+  const k = (await call("/admin/overview", ownerC)).body;
+  const sum = (a) => a.reduce((x, y) => x + y, 0);
+  ok("K1 ثلاثون يوماً متصلة تنتهي باليوم؛ المسجلون بلا المحذوف ولا من سبق الفترة (4)، وسند في أيامه (1740)",
+    k.daily?.length === 30 && new Set(k.daily.map((x) => x.day)).size === 30 && sum(k.daily.map((x) => x.signups)) === 4 && k.daily[26].signups === 2 && k.daily[29].sanad === 1700 && k.daily[28].sanad === 40 && sum(k.daily.map((x) => x.sanad)) === 1740, JSON.stringify(k.daily));
+  ok("K2 النشطون 7 أيام: مستخدم مرة واحدة ولو بجلستين، بلا القديم ولا المحذوف (1)", k.activeUsersLast7Days === 1, String(k.activeUsersLast7Days));
+  ok("K3 الباقات: مجموعها يساوي الاشتراكات الفعّالة", sum(k.activeByPlan.map((x) => x.n)) === k.activeSubscriptions && k.activeByPlan[0].name === "الباقة الشهرية" && k.newSubscriptionsLast30Days === 3, JSON.stringify(k.activeByPlan));
+  ok("K4 سند اليوم من الحدّ الساري (1700 من 2000)، وبلاغ مفتوح واحد للمالك", k.sanadToday.calls === 1700 && k.sanadToday.cap === 2000 && k.openSanadReports === 1, JSON.stringify(k.sanadToday));
+  ok("K5 صافي الأيام يجمع إلى صافي الفترة (185)", k.dailyNetRevenue.length === 30 && sum(k.dailyNetRevenue) === 185, String(sum(k.dailyNetRevenue)));
   const s = await call("/admin/overview", supportC);
+  ok("K6 الدعم: لا مال يومياً ولا عدد بلاغات سند في الرد", !("dailyNetRevenue" in s.body) && !("openSanadReports" in s.body) && s.body.daily.length === 30);
   ok("P1 الدعم: الكتلة المالية لا تعبر الشبكة", s.status === 200 && !("last30Days" in s.body), Object.keys(s.body).join(","));
 
   /* ---------- الواجهة ---------- */
@@ -136,15 +152,18 @@ try {
     const cm = bar(dP, "زر «أحتاج مساعدة عاجلة»"), cc = bar(dP, "عبارة في سند"), cj = bar(dP, "عبارة في اليوميات"), cq = bar(dP, "مقياس PHQ-9 (البند 9)");
     ok("V2 أشرطة المصادر على مقياس أكبرها: 5/5، 3/5، 2/5، 1/5",
       near(ratio(cm), 1) && near(ratio(cc), 0.6) && near(ratio(cj), 0.4) && near(ratio(cq), 0.2), [cm, cc, cj, cq].map((b) => ratio(b).toFixed(3)).join(","));
-    const order = dP.bars.filter((b) => !/^(الإجمالي|المستردّ|الصافي)/.test(b.label || "")).map((b) => b.label.split(":")[0]);
+    const order = dP.bars.filter((b) => !/^(الإجمالي|المستردّ|الصافي|الباقة)/.test(b.label || "")).map((b) => b.label.split(":")[0]);
     ok("V3 المصادر بالأكثر أولاً", JSON.stringify(order) === JSON.stringify(["زر «أحتاج مساعدة عاجلة»", "عبارة في سند", "عبارة في اليوميات", "مقياس PHQ-9 (البند 9)"]), JSON.stringify(order));
-    ok("V4 كل شريط يحمل <title> بالرقم نفسه (المرور بالمؤشر وقارئ الشاشة)", dP.bars.length === 7 && dP.bars.every((b) => b.title && b.title === b.label), String(dP.bars.length));
+    ok("V4 كل شريط يحمل <title> بالرقم نفسه (المرور بالمؤشر وقارئ الشاشة)", dP.bars.length === 8 && dP.bars.every((b) => b.title && b.title === b.label), String(dP.bars.length));
     ok("V5 الأشرطة تبدأ من اليمين (RTL)", dP.bars.every((b) => b.fillRight === b.trackRight), JSON.stringify(dP.bars.map((b) => [b.fillRight, b.trackRight])));
     ok("V6 الأرقام المعروضة هي أرقام الخادم", ["244 ر.س", "− 59 ر.س", "185 ر.س"].every((t) => dP.txt.includes(t)) && /إجمالي المستخدمين\s*5/.test(dP.txt) && /اشتراكات فعّالة\s*3/.test(dP.txt) && /إشارات أزمة \(30 يوماً\)\s*11/.test(dP.txt) && /مدفوعات فاشلة\s*2/.test(dP.txt));
 
     const keep = ["الأرقام محسوبة لحظة فتح الصفحة.", "بتوقيت Asia/Riyadh — لا بتوقيت الخادم.", "عدد فقط. لا هوية ولا نص، ولا مسار في اللوحة يصل إلى التفاصيل.", "حسب أحدث اشتراك لكل مستخدم", "مجمّعة بلا هوية"];
     ok("T1 التحذيرات الخمسة باقية حرفياً", keep.every((k) => dP.txt.includes(k)), keep.filter((k) => !dP.txt.includes(k)).join(" | "));
-    ok("P2 الدعم: لا بطاقة إيراد ولا شريط مالي", !sP.txt.includes("الإيراد — آخر 30 يوماً") && !sP.bars.some((b) => /^(الإجمالي|المستردّ|الصافي)/.test(b.label || "")) && sP.bars.length === 4);
+    ok("K7 الواجهة: ترحيب باسم المسؤول، وما ينتظره بالعدد، واستخدام سند من الحدّ، والحالة نصّاً",
+      dP.txt.includes("المالكة") && /1\s*رسائل غير مقروءة/.test(dP.txt) && /1\s*بلاغات سند لم تُراجَع/.test(dP.txt) && /1,700\s*من 2,000/.test(dP.txt) && dP.txt.includes("اقترب من الحد · 85%"));
+    ok("K8 الدعم: لا «صافي الإيراد» في مقاييس الحركة، ولا رابط بلاغات سند", !sP.txt.includes("صافي الإيراد") && !sP.txt.includes("بلاغات سند لم تُراجَع") && dP.txt.includes("صافي الإيراد"));
+    ok("P2 الدعم: لا بطاقة إيراد ولا شريط مالي", !sP.txt.includes("الإيراد — آخر 30 يوماً") && !sP.bars.some((b) => /^(الإجمالي|المستردّ|الصافي)/.test(b.label || "")) && sP.bars.length === 5);
     ok("M1 الجوال 390: لا تمرير أفقي", mP.scrollW <= mP.innerW, `${mP.scrollW} > ${mP.innerW}`);
     ok("M2 لا طلب يغادر الجهاز (لا مكتبة رسوم ولا خطّ خارجي)", [dP, mP, kP, sP].every((x) => x.external.length === 0), [...new Set([dP, mP, kP, sP].flatMap((x) => x.external))].join(","));
     const low = [...dP.nums.map((x) => ({ ...x, mode: "light" })), ...kP.nums.map((x) => ({ ...x, mode: "dark" }))].filter((x) => contrast(x.fg, x.bg) < 4.5);
@@ -154,7 +173,7 @@ try {
     await query(`DELETE FROM payments`); await query(`DELETE FROM crisis_trigger_events`);
     const dE = await shoot(desk, own, "desktop-empty");
     const mE = await shoot(mob, own, "mobile-empty");
-    ok("E1 فارغ: نصّ صريح للإيراد وللإشارات، ولا شريط", dE.txt.includes("لا مدفوعات محصّلة في آخر 30 يوماً.") && dE.txt.includes("لا إشارات في آخر 30 يوماً.") && dE.bars.length === 0);
+    ok("E1 فارغ: نصّ صريح للإيراد وللإشارات، ولا شريط", dE.txt.includes("لا مدفوعات محصّلة في آخر 30 يوماً.") && dE.txt.includes("لا إشارات في آخر 30 يوماً.") && dE.bars.every((b) => (b.label || "").startsWith("الباقة")));
     ok("E2 فارغ: التحذيرات باقية", keep.every((k) => dE.txt.includes(k)));
     ok("E3 فارغ على الجوال: لا تمرير أفقي", mE.scrollW <= mE.innerW, `${mE.scrollW}`);
   }

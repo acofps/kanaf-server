@@ -169,3 +169,25 @@ table.kt tbody tr.kt-on { background: var(--table-on); }
   .kv-row { grid-template-columns: minmax(0, 1fr); row-gap: 2px; }
   .kv-row > dt { text-align: right; }
 }
+
+/* ---------- نظرة عامة — KANAF-ORD-0052 ---------- */
+:root { --card-shadow: 0 1px 2px rgba(28, 22, 38, .04), 0 10px 28px -20px rgba(28, 22, 38, .18); }
+:root[data-theme="dark"] { --card-shadow: none; }
+/* التدرّج كله أغمق من brand-600 أو يساويه: الأبيض عليه ≥ 5.9:1 في الوضعين. */
+.ov-hero { color: #fff; background-color: #5C4378; background-image: radial-gradient(120% 160% at 0% 0%, #3E2A57 0%, transparent 60%), linear-gradient(260deg, #735890, #4A3466); }
+.ov-chip { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 14px; border-radius: 12px; font-size: 12px; font-weight: 700; color: #fff; background: rgba(28, 22, 38, .26); border: 1px solid rgba(255, 255, 255, .22); }
+.ov-chip:hover { background: rgba(28, 22, 38, .42); }
+.ov-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 1100px) { .ov-grid { grid-template-columns: minmax(0, 2.2fr) minmax(0, 1fr); } }
+.ov-tiles { display: grid; gap: 12px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (min-width: 1000px) { .ov-tiles { gap: 16px; grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+@media (max-width: 639px) { .ov-tile { padding: 16px !important; } .ov-tile-head { flex-wrap: wrap; justify-content: space-between; } .ov-tile-head p { order: 3; flex-basis: 100%; } }
+.ov-link { border-radius: 16px; }
+.ov-link .ov-tile { transition: border-color .15s, transform .15s; }
+.ov-link:hover .ov-tile { border-color: var(--accent) !important; transform: translateY(-2px); }
+.ov-seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: 12px; background: var(--surface-alt); }
+.ov-seg button { min-height: 34px; padding: 0 12px; border-radius: 9px; font-size: 12px; font-weight: 700; color: var(--text-muted); }
+.ov-seg button[aria-pressed="true"] { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(28, 22, 38, .14); }
+.ov-action { display: flex; align-items: center; justify-content: center; gap: 5px; min-height: 40px; border-radius: 12px; font-size: 12px; font-weight: 700; color: var(--accent); background: var(--accent-soft); }
+.ov-chip:focus-visible, .ov-link:focus-visible, .ov-seg button:focus-visible, .ov-action:focus-visible, .ov-plot:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) { .ov-link .ov-tile { transition: none; } .ov-link:hover .ov-tile { transform: none; } }
