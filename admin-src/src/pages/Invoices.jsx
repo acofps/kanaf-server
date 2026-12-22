@@ -159,7 +159,7 @@ function SummaryHeader({ s, tab, values, kind }) {
         {kind !== "credit" && s.without_split > 0 && <> {s.without_split} فاتورة بلا تفصيل ضريبي داخلة في الإجمالي وحده.</>}
       </p>
       {kind !== "credit" && s.creditNotes && (
-        <p className="text-[12px] leading-6 rounded-xl px-3 py-2" style={{ background: C.amberSoft, color: C.amber }} data-credit-line>
+        <p className="text-[12px] leading-6 rounded-xl px-3 py-2" style={s.creditNotes.count > 0 ? { background: C.amberSoft, color: C.amber } : { background: C.surfaceAlt, color: C.textMuted }} data-credit-line>
           {s.creditNotes.count > 0
             ? <>إشعارات دائنة صدرت على فواتير هذا النطاق: {s.creditNotes.count} بـ{sar(s.creditNotes.total)} (قبل الضريبة {sar(s.creditNotes.subtotal)}، ضريبة {sar(s.creditNotes.vat)}). <b>الأرقام أعلاه لا تطرحها</b> — الصافي بعدها {sar(Number(s.total) - Number(s.creditNotes.total))} بعد الضريبة، و{sar(Number(s.subtotal) - Number(s.creditNotes.subtotal))} قبلها.</>
             : <>لا إشعارات دائنة على فواتير هذا النطاق — الأرقام أعلاه صافية.</>}

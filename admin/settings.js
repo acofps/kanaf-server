@@ -74,31 +74,31 @@ export const SETTINGS_REGISTRY = [
     // KANAF-ORD-0001 G2: القرّاء الفعليون (docs-check C6). webhook.js/refund.js
     // يقرآن الإعداد المالي لكن لا يستعملان النسبة؛ splitVat يُستدعى في pdf.js.
     readBy: ["billing/config.js", "invoicing/pdf.js"],
-    note: "تُفكَّك مرة واحدة بـsplitVat، ونفس القيمة تدخل TLV الخاص بـQR ونص الوثيقة. الفواتير الصادرة لا تتأثر — نسبتها مجمّدة في invoice_state وقت إصدارها.",
+    note: "تسري على كل فاتورة تصدر بعد الحفظ. الفواتير الصادرة لا تتغيّر.",
   },
   {
     key: "prices_include_vat", label: "الأسعار شاملة الضريبة",
     source: "billing_settings", editPerm: "billing_settings:edit", wired: true,
     readBy: ["billing/config.js", "invoicing/generate.js"],
-    note: "يحدّد هل يُشتق المبلغ قبل الضريبة بالقسمة أم تُضاف الضريبة فوقه.",
+    note: "يحدّد هل سعر الباقة المعلن شامل الضريبة أم تُضاف فوقه.",
   },
   {
     key: "currency", label: "العملة",
     source: "billing_settings", editPerm: "billing_settings:edit", wired: true,
     readBy: ["billing/config.js", "payments/moyasar.js", "payments/routes.js"],
-    note: "عملة واحدة في النظام كله — لا تحويل، فالمبالغ تُجمع مباشرة.",
+    note: "عملة واحدة للتطبيق كله، بلا تحويل.",
   },
   {
     key: "reporting_timezone", label: "المنطقة الزمنية المحاسبية",
     source: "billing_settings", editPerm: "billing_settings:edit", wired: true,
     readBy: ["admin/billing.js", "admin/routes.js", "admin/exports.js"],
-    note: "كل حدود التقارير محسوبة بها لا بتوقيت الخادم (UTC على Render). خطأ هنا ينسب مبيعات ثلاث ساعات لليوم الخطأ.",
+    note: "تُحسب بها حدود اليوم والشهر في كل التقارير.",
   },
   {
     key: "invoice_number_prefix", label: "بادئة رقم الفاتورة",
     source: "billing_settings", editPerm: "billing_settings:edit", wired: true,
     readBy: ["invoicing/generate.js"],
-    note: "تغييرها لا يمسّ الفواتير الصادرة — رقمها محفوظ كاملاً.",
+    note: "تغييرها لا يمسّ الفواتير الصادرة.",
   },
   {
     key: "credit_note_number_prefix", label: "بادئة رقم الإشعار الدائن",
@@ -112,13 +112,13 @@ export const SETTINGS_REGISTRY = [
     key: "legal_name", label: "الاسم النظامي للبائع",
     source: "tax_settings", editPerm: "tax_settings:edit", wired: true,
     readBy: ["invoicing/zatca.js", "invoicing/template.js"],
-    note: "يدخل **حرفياً** في رمز QR للفاتورة. أي اختلاف عن شهادة التسجيل الضريبي عيب نظامي في كل فاتورة تصدر بعده.",
+    note: "يدخل حرفياً في رمز QR لكل فاتورة تصدر بعد الحفظ. اكتبه كما في شهادة التسجيل الضريبي تماماً.",
   },
   {
     key: "vat_number", label: "الرقم الضريبي",
     source: "tax_settings", editPerm: "tax_settings:edit", wired: true,
     readBy: ["invoicing/zatca.js", "invoicing/template.js"],
-    note: "خمسة عشر رقماً. يدخل في TLV الخاص بـQR.",
+    note: "خمسة عشر رقماً، ويدخل في رمز QR.",
   },
   {
     key: "address", label: "عنوان البائع",
@@ -146,25 +146,25 @@ export const SETTINGS_REGISTRY = [
     key: "support_email", label: "بريد الدعم المعروض",
     source: "app_settings", editPerm: "app_settings:edit", wired: true,
     readBy: ["index.js (/api/support-info)"],
-    note: "لنموذج «تواصل معنا» في التطبيق ولفوتر موقع tanfs.net معاً: هو نفسه «بريد التواصل» في صفحة «واجهة الموقع» (KANAF-ORD-0022 ملحق §2-2)، فتعديله من أيّ الصفحتين يغيّره في الموضعين. شوهد في التطبيق بعد نشر 10 أغسطس 2026.",
+    note: "يظهر في «تواصل معنا» في التطبيق وفي أسفل موقع tanfs.net، وتصل إليه ردود العملاء على رسائلك. تعديله من هنا أو من «واجهة الموقع» يغيّره في الكل.",
   },
   {
     key: "support_hours", label: "أوقات عمل الدعم",
     source: "app_settings", editPerm: "app_settings:edit", wired: true,
     readBy: ["index.js (/api/support-info)"],
-    note: "يظهر أسفل نموذج «تواصل معنا» في التطبيق. شوهد على الشاشة بعد نشر 10 أغسطس 2026.",
+    note: "تظهر أسفل نموذج «تواصل معنا» في التطبيق.",
   },
   {
     key: "app_public_name", label: "الاسم التجاري المعروض",
     source: "app_settings", editPerm: "app_settings:edit", wired: false,
     readBy: ["index.js (/api/support-info) — يُرسَل ولا يقرؤه التطبيق"],
-    note: "KANAF-ORD-0001 R15-19: غير مربوط عمداً. التطبيق لا يقرأ appName، والاسم مكتوب حرفياً في نصوص التطبيق والرسائل والفواتير. ربطه = قرار منتج بتغيير الاسم المعروض في كل تلك المواضع (لا يمسّ الاسم النظامي للبائع ولا معرّفات الترحيلات). حتى ذلك: تعديله لا يغيّر شيئاً.",
+    note: "تعديله لا يغيّر شيئاً: الاسم «تنفس بحرية» مكتوب في نصوص التطبيق والرسائل والفواتير نفسها.",
   },
   {
     key: "marketing_email_footer", label: "تذييل رسائل البث",
     source: "app_settings", editPerm: "app_settings:edit", wired: true,
     readBy: ["notifications/service.js (deliverEmail)"],
-    note: "KANAF-ORD-0001 R15-19: يُلحق بنص رسائل البث البريدية (النصية وHTML مهرَّباً) فوق رابط إلغاء الاشتراك. القيمة الفارغة = بلا تذييل. لا يمسّ رسائل التحقق والاستعادة.",
+    note: "سطر يُضاف أسفل رسائل البث البريدية، فوق رابط إلغاء الاشتراك. الفارغ يعني بلا تذييل. لا يمسّ رسائل التحقق والاستعادة.",
   },
   /* ---------- إعدادات المرحلة 6 ----------
 
@@ -192,90 +192,90 @@ export const SETTINGS_REGISTRY = [
     key: "whatsapp_enabled", label: "إظهار زر واتساب العائم",
     source: "app_settings", editPerm: "app_settings:edit", wired: true,
     readBy: ["index.js (/api/support-info)"],
-    note: "الزر لا يظهر إلا إذا كان هذا مرفوعاً **و** الرقم مضبوطاً. رفعه برقم فارغ لا يُظهر شيئاً — والخادم يفرض ذلك، لا الواجهة.",
+    note: "يظهر الزر في التطبيق حين يكون هذا مفعّلاً والرقم مضبوطاً معاً.",
   },
   {
     key: "whatsapp_number", label: "رقم واتساب الرسمي",
     source: "app_settings", editPerm: "app_settings:edit", wired: true,
     readBy: ["index.js (/api/support-info)"],
-    note: "يُخزَّن أرقاماً مجرّدة بصيغة E.164 بلا + ولا أصفار (مثال: 9665XXXXXXXX)، ويُطبَّع عند الحفظ فما تكتبه بأي صورة يستقر بصورة واحدة. الرابط يُبنى في الخادم لا في التطبيق. لمسحه أرسل القيمة null.",
+    note: "اكتب الرقم مع رمز الدولة، مثل 9665XXXXXXXX. بلا رقم صالح لا يظهر الزر.",
   },
   {
     key: "social_x_handle", label: "حساب X",
     source: "app_settings", editPerm: "app_settings:edit", wired: true,
     readBy: ["index.js (/api/support-info)"],
-    note: "لنموذج «تواصل معنا» في التطبيق — لا لموقع tanfs.net (رابطه الكامل في «واجهة الموقع»). المعرّف وحده، وقائمة محارف بيضاء تمنع أن يتحوّل الإعداد إلى رابط لموقع آخر. كان مكتوباً في التطبيق بالاسم القديم للمشروع (@marsah_app) فكان تغييره يحتاج بناءً ورفعاً.",
+    note: "المعرّف وحده مثل @name. يظهر في «تواصل معنا» في التطبيق وفي أسفل البريد. رابط موقع tanfs.net يُضبط من «واجهة الموقع».",
   },
   {
     key: "social_instagram_handle", label: "حساب إنستقرام",
     source: "app_settings", editPerm: "app_settings:edit", wired: true,
     readBy: ["index.js (/api/support-info)"],
-    note: "لنموذج «تواصل معنا» في التطبيق — لا لموقع tanfs.net (رابطه الكامل في «واجهة الموقع»). كسابقه: المعرّف وحده. كان @marsah.app في الكود.",
+    note: "المعرّف وحده مثل @name. يظهر في «تواصل معنا» في التطبيق وفي أسفل البريد. رابط موقع tanfs.net يُضبط من «واجهة الموقع».",
   },
   /* KANAF-ORD-0008 §9.2 — روابط تذييل البريد. فارغة حتى يضبطها المالك؛ والزر مخفيّ ما دامت فارغة. */
   {
     key: "social_tiktok_handle", label: "حساب تيك توك",
     source: "app_settings", editPerm: "app_settings:edit", wired: true,
     readBy: ["notifications/email-template.js (تذييل البريد)"],
-    note: "المعرّف وحده بالقائمة البيضاء نفسها لحسابي X وإنستقرام. فارغ = لا يظهر في التذييل. لمسحه أرسل null.",
+    note: "المعرّف وحده مثل @name. يظهر في أسفل البريد. الفارغ لا يظهر.",
   },
   {
     key: "app_store_url", label: "رابط App Store",
     source: "app_settings", editPerm: "app_settings:edit", wired: true,
     readBy: ["notifications/email-template.js (تذييل البريد)"],
-    note: "https://apps.apple.com/… فقط — أي نطاق آخر يُرفض. فارغ = الزر مخفيّ في البريد.",
+    note: "رابط يبدأ بـhttps://apps.apple.com. يظهر زرّه في أسفل البريد وفي موقع tanfs.net. الفارغ يُخفي الزر.",
   },
   {
     key: "google_play_url", label: "رابط Google Play",
     source: "app_settings", editPerm: "app_settings:edit", wired: true,
     readBy: ["notifications/email-template.js (تذييل البريد)"],
-    note: "https://play.google.com/… فقط — أي نطاق آخر يُرفض. فارغ = الزر مخفيّ في البريد.",
+    note: "رابط يبدأ بـhttps://play.google.com. يظهر زرّه في أسفل البريد وفي موقع tanfs.net. الفارغ يُخفي الزر.",
   },
   {
-    key: "daily_reminder_time", label: "الوقت الافتراضي لتذكير التسجيل اليومي",
+    key: "daily_reminder_time", label: "الوقت الافتراضي للتذكير اليومي",
     source: "app_settings", editPerm: "app_settings:edit", wired: true,
     readBy: ["userdata/routes.js (PATCH /api/me/preferences)"],
-    note: "KANAF-ORD-0001 R15-19: الوقت الافتراضي لمن يفعّل التذكير **أول مرة** بلا وقت محدد. لا يغيّر وقت أي مستخدم له صف جدولة محفوظ (لا تُلغى تفضيلات قائمة). التطبيق لا يعرض هذه القيمة؛ يعرض وقت المستخدم المحفوظ.",
+    note: "لمن يفعّل التذكير أول مرة ولم يختر وقتاً. لا يغيّر وقت من اختار وقته.",
   },
 
   {
-    key: "assistant_access_policy", label: "من يصل إلى سند والخطة الأسبوعية",
+    key: "assistant_access_policy", label: "لمن يعمل سند والخطة الأسبوعية",
     source: "app_settings", editPerm: "app_settings:edit", wired: true,
     readBy: ["assistant/guard.js (/api/chat و /api/plan)"],
-    note: "plus_only = مشترك تنفس+ مستحق فقط؛ غيره يأخذ 402 (قرار المالك 2026-12-22، KANAF-ORD-0050). all_verified = أي حساب موثّق — يفتح كلفة النموذج لغير المشتركين. مسار الأمان العام لا يمر بهذا الإعداد إطلاقاً.",
+    note: "«المشتركون فقط»: سند والخطة الأسبوعية لمشتركي تنفس+. «كل حساب مفعّل»: يفتحهما للجميع وتزيد كلفتهما عليك. رسائل الأزمات وأرقام المساعدة تعمل للجميع في الحالتين.",
   },
 
   {
     key: "assistant_global_daily_cap", label: "الحد اليومي لطلبات سند — لجميع المشتركين معاً",
     source: "app_settings", editPerm: "app_settings:edit", wired: true,
     readBy: ["assistant/daily-cap.js (/api/chat و /api/plan)"],
-    note: "مجموع محادثات سند والخطط الأسبوعية في اليوم لكل المشتركين، من 0 إلى 100000. يسري فور الحفظ. إذا بلغه المجموع توقف سند عن الجميع إلى منتصف الليل بتوقيت الرياض. 0 = إيقاف سند كلياً. رفعه يرفع أقصى فاتورة يومية ممكنة للنموذج. مسار الأمان لا يتأثر بهذا الحد إطلاقاً.",
+    note: "مجموع محادثات سند والخطط الأسبوعية في اليوم لكل المشتركين، من 0 إلى 100000. يسري فور الحفظ. إذا بلغه المجموع توقف سند عن الجميع إلى منتصف الليل بتوقيت الرياض. 0 = إيقاف سند كلياً. رفعه يرفع أقصى فاتورة يومية ممكنة. رسائل الأزمات لا تتأثر.",
   },
 
   {
-    key: "admin_session_minutes", label: "عمر جلسة الإدارة (بالدقائق)",
+    key: "admin_session_minutes", label: "مدة جلسة اللوحة (بالدقائق)",
     source: "app_settings", editPerm: "app_settings:edit", wired: true,
     readBy: ["admin/auth.js (issueAccessToken + كوكي الوصول)"],
-    note: "KANAF-ORD-0001 R15-19: مدة رمز الوصول الإداري وكوكيه عند كل دخول أو تجديد، من 5 إلى 60 دقيقة. الرموز القائمة تبقى بمدتها حتى تجديدها. رمز التجديد لا يتأثر. قيمة خارج الحد مرفوضة؛ تعذّر القراءة = ADMIN_JWT_EXPIRES_IN.",
+    note: "كم دقيقة تبقى جلستك في اللوحة قبل أن تُجدَّد تلقائياً، من 5 إلى 60.",
   },
   /* ---------- التجديد التلقائي (KANAF-ORD-0013 §7) — يُقرأ في كل مسح؛ والميزة كلها خلف AUTORENEW_ENABLED ---------- */
   {
-    key: "autorenew_notice_days", label: "مهلة إشعار التجديد التلقائي (أيام)",
+    key: "autorenew_notice_days", label: "التنبيه قبل التجديد (بالأيام)",
     source: "app_settings", editPerm: "app_settings:edit", wired: true,
     readBy: ["billing/autorenew.js (autorenewSettings)"],
-    note: "§7.3: كم يوماً قبل الخصم يصل الإشعار، من 1 إلى 14. يدخل نصّ الموافقة الجديدة؛ الموافقات المحفوظة تبقى بنصّها. الخصم لا يقع قبل مرور المهلة كاملة على الإشعار المسلَّم.",
+    note: "كم يوماً قبل الخصم يصل التنبيه، من 1 إلى 14. لا يُخصم قبل مرور المهلة كاملة. من وافق سابقاً يبقى على ما وافق عليه.",
   },
   {
-    key: "autorenew_max_attempts", label: "حدّ محاولات الخصم لكل تجديد",
+    key: "autorenew_max_attempts", label: "عدد محاولات الخصم",
     source: "app_settings", editPerm: "app_settings:edit", wired: true,
     readBy: ["billing/autorenew.js (autorenewSettings)"],
-    note: "§7.6: من 1 إلى 5. بعد آخر محاولة فاشلة يتوقف التجديد التلقائي ويُبلَّغ العضو، ويبقى اشتراكه إلى نهاية فترته.",
+    note: "من 1 إلى 5. بعد آخر محاولة فاشلة يتوقف التجديد ويُبلَّغ العضو، ويبقى اشتراكه إلى نهاية فترته.",
   },
   {
-    key: "autorenew_retry_hours", label: "الفاصل بين محاولات الخصم (ساعات)",
+    key: "autorenew_retry_hours", label: "الوقت بين المحاولات (بالساعات)",
     source: "app_settings", editPerm: "app_settings:edit", wired: true,
     readBy: ["billing/autorenew.js (autorenewSettings)"],
-    note: "§7.6: من 6 إلى 72 ساعة بين محاولة فاشلة والتي تليها.",
+    note: "من 6 إلى 72 ساعة بين محاولة فاشلة والتي تليها.",
   },
 ];
 
@@ -323,8 +323,8 @@ const APP_SETTING_VALIDATORS = {
     return { value: digits };
   },
 
-  social_x_handle: (v) => normalizeHandle(v),
-  social_instagram_handle: (v) => normalizeHandle(v),
+  social_x_handle: (v) => (v === null ? { value: null } : normalizeHandle(v)),
+  social_instagram_handle: (v) => (v === null ? { value: null } : normalizeHandle(v)),
   social_tiktok_handle: (v) => (v === null ? { value: null } : normalizeHandle(v)),
   app_store_url: (v) => storeUrl(v, "apps.apple.com"),
   google_play_url: (v) => storeUrl(v, "play.google.com"),

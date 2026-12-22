@@ -1,8 +1,10 @@
 import React, { useEffect, useState } from "react";
+import { Mail, Palette, Plus, UserCog, UserRound, Eye, Save, Send, RotateCcw, Trash2 } from "lucide-react";
 import { api } from "../api.js";
 import { C, can, fmtDateTime } from "../theme.js";
-import { Card, PageTitle, Button, Badge, Field, Input, Textarea, Select, Spinner, Empty, ErrorBar, ConfirmPrompt, Table, Td, Screen, useAsync } from "../ui.jsx";
+import { PageTitle, Button, Badge, Field, Input, Textarea, Select, Spinner, Empty, ErrorBar, ConfirmPrompt, Screen, IconChip, useAsync } from "../ui.jsx";
 import { Link, navigate } from "../router.js";
+import { ChannelMark } from "./Notifications.jsx";
 
 /* ============================================================
    قوالب الرسائل ومحتواها — KANAF-ORD-0013 §9
@@ -56,38 +58,36 @@ function Overview({ d, canEdit }) {
   const tName = (id) => d.templates.find((t) => t.id === id)?.name || d.templates.find((t) => t.is_default)?.name;
   return (
     <div>
-      <PageTitle title="قوالب الرسائل" subtitle="كل رسالة يرسلها النظام: نصّها وقالبها وقنواتها. بلا تعديل يُرسل النص الافتراضي كما هو." />
-      <Card className="mb-4">
-        <h3 className="text-sm font-bold mb-3" style={{ color: C.text }}>الرسائل</h3>
-        <Table head={["الرسالة", "لمن", "القنوات", "القالب", "الحالة"]}>
-          {d.messages.map((m) => (
-            <tr key={m.key}>
-              <Td><Link to={`/templates/message/${m.key}`} className="font-bold" style={{ color: C.teal }}>{m.label}</Link></Td>
-              <Td>{AUDIENCE[m.audience]}</Td>
-              <Td className="text-[11px]">{m.channels.map((c) => CHANNEL[c] || c).join("، ")}</Td>
-              <Td>{m.channels.includes("email") ? tName(m.templateId) : "—"}</Td>
-              <Td>{m.customized ? <Badge color="teal">معدَّلة</Badge> : <Badge>الافتراضي</Badge>}</Td>
-            </tr>
-          ))}
-        </Table>
-      </Card>
-      <Card>
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="text-sm font-bold" style={{ color: C.text }}>قوالب البريد</h3>
-          {canEdit && <Link to="/templates/t/new"><Button size="sm">قالب جديد</Button></Link>}
-        </div>
-        <Table head={["الاسم", "اللون", "ملاحظة التذييل", "روابط المتجرين", "آخر تعديل"]}>
-          {d.templates.map((t) => (
-            <tr key={t.id}>
-              <Td><Link to={`/templates/t/${t.id}`} className="font-bold" style={{ color: C.teal }}>{t.name}</Link> {t.is_default && <Badge>الافتراضي</Badge>}</Td>
-              <Td><span className="inline-block w-4 h-4 rounded-full align-middle" style={{ background: t.accent }} /> <span dir="ltr" className="text-[11px]">{t.accent}</span></Td>
-              <Td className="text-[11px]">{t.footer_note || "—"}</Td>
-              <Td>{t.show_store_links ? "تظهر" : "مخفية"}</Td>
-              <Td dir="ltr">{fmtDateTime(t.updated_at)}</Td>
-            </tr>
-          ))}
-        </Table>
-      </Card>
+      <PageTitle title="قوالب الرسائل" subtitle="الرسائل التي يرسلها التطبيق وحده. افتح أي رسالة لتعدّل نصّها وشكلها." />
+      <h3 className="flex items-center gap-3 text-[15px] font-bold mb-3" style={{ color: C.text }}><IconChip icon={Mail} tone="messages" size={36} /> الرسائل</h3>
+      <div className="cards mb-8">
+        {d.messages.map((m) => (
+          <Link key={m.key} to={`/templates/message/${m.key}`} className="row-card" data-testid="message-card">
+            <span className="flex items-start gap-3">
+              <IconChip icon={m.audience === "staff" ? UserCog : UserRound} tone={m.audience === "staff" ? "admin-users" : "users"} size={42} />
+              <span className="min-w-0 flex-1">
+                <b className="block text-[14px] leading-6" style={{ color: C.text }}>{m.label}</b>
+                <span className="block text-[12px]" style={{ color: C.textMuted }}>{AUDIENCE[m.audience]}{m.channels.includes("email") ? ` · قالب «${tName(m.templateId)}»` : ""}</span>
+              </span>
+              {m.customized && <Badge color="teal">عدّلتها</Badge>}
+            </span>
+            <span className="flex gap-1.5 flex-wrap mt-3">{m.channels.map((c) => <ChannelMark key={c} ch={c} />)}</span>
+          </Link>
+        ))}
+      </div>
+      <div className="flex items-center justify-between gap-3 mb-3">
+        <h3 className="flex items-center gap-3 text-[15px] font-bold" style={{ color: C.text }}><IconChip icon={Palette} tone="templates" size={36} /> قوالب البريد</h3>
+        {canEdit && <Link to="/templates/t/new"><Button><Plus size={16} /> قالب جديد</Button></Link>}
+      </div>
+      <div className="cards">
+        {d.templates.map((t) => (
+          <Link key={t.id} to={`/templates/t/${t.id}`} className="row-card" data-bar style={{ "--bar": t.accent }} data-testid="template-card">
+            <span className="flex items-center gap-2"><b className="text-[14px]" style={{ color: C.text }}>{t.name}</b>{t.is_default && <Badge color="green">الافتراضي</Badge>}</span>
+            <span className="block text-[12px] leading-6 mt-1" style={{ color: C.textMuted }}>{t.footer_note || "بلا ملاحظة في التذييل"}</span>
+            <span className="block text-[12px] leading-6" style={{ color: C.textFaint }}>روابط المتجرين {t.show_store_links ? "ظاهرة" : "مخفية"} · عُدّل {fmtDateTime(t.updated_at)}</span>
+          </Link>
+        ))}
+      </div>
     </div>
   );
 }
@@ -120,8 +120,8 @@ function MessageEditor({ m, catalog, canEdit, toast, reload }) {
   return (
     <Screen title={m.label} back="/templates" backLabel="قوالب الرسائل">
       <p className="text-[11px] leading-6 mb-4" style={{ color: C.textMuted }}>
-        {AUDIENCE[m.audience]}. المواضع المتاحة: {m.vars.length ? m.vars.map((v) => <code key={v} dir="ltr" className="mx-0.5">{`{{${v}}}`}</code>) : "لا شيء"}.
-        {m.required.length > 0 && <> الإلزامي منها: {m.required.map((v) => <b key={v} dir="ltr" className="mx-0.5">{`{{${v}}}`}</b>)} — لا يُحفظ نص بدونه.</>}
+        {AUDIENCE[m.audience]}. كلمات تُستبدل تلقائياً عند الإرسال: {m.vars.length ? m.vars.map((v) => <code key={v} dir="ltr" className="mx-0.5">{`{{${v}}}`}</code>) : "لا شيء"}.
+        {m.required.length > 0 && <> لا بد أن يبقى في النص: {m.required.map((v) => <b key={v} dir="ltr" className="mx-0.5">{`{{${v}}}`}</b>)}.</>}
       </p>
       <div className="grid lg:grid-cols-2 gap-5">
         <div>
@@ -154,14 +154,14 @@ function MessageEditor({ m, catalog, canEdit, toast, reload }) {
           </Field>
           <ErrorBar error={err} />
           <div className="flex flex-wrap gap-2 mt-3">
-            <Button variant="ghost" busy={busy} onClick={runPreview}>معاينة</Button>
-            {canEdit && <Button disabled={missing.length > 0} onClick={() => setAsk("save")}>حفظ</Button>}
+            <Button variant="ghost" busy={busy} onClick={runPreview}><Eye size={15} /> معاينة</Button>
+            {canEdit && <Button disabled={missing.length > 0} onClick={() => setAsk("save")}><Save size={15} /> حفظ</Button>}
             {canEdit && <Button variant="ghost" onClick={async () => {
               setErr("");
               try { const r = await api.testSendMessage(m.key, draft); toast(r.delivered ? `أُرسلت إلى ${r.to}` : r.note); }
               catch (e) { setErr(explain(e)); }
-            }}>إرسال تجريبي إلى بريدي</Button>}
-            {canEdit && m.customized && <Button variant="ghost" onClick={() => setAsk("reset")}>العودة إلى الافتراضي</Button>}
+            }}><Send size={15} /> أرسل تجربة إلى بريدي</Button>}
+            {canEdit && m.customized && <Button variant="ghost" onClick={() => setAsk("reset")}><RotateCcw size={15} /> أعد النص الأصلي</Button>}
           </div>
         </div>
         <div>
@@ -219,7 +219,7 @@ function TemplateEditor({ t, catalog, canEdit, toast, reload }) {
           {canEdit && (
             <div className="flex gap-2">
               <Button onClick={() => setAsk("save")} disabled={!v.name.trim()}>{t ? "حفظ" : "إنشاء"}</Button>
-              {t && !t.is_default && <Button variant="danger" onClick={() => setAsk("delete")}>حذف</Button>}
+              {t && !t.is_default && <Button variant="danger" onClick={() => setAsk("delete")}><Trash2 size={15} /> حذف</Button>}
             </div>
           )}
         </div>

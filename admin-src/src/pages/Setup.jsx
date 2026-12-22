@@ -26,6 +26,19 @@ import { Button, Field, Input, ErrorBar, Spinner } from "../ui.jsx";
 
 const MIN = 15;
 
+/* خارج المكوّن عمداً: مكوّن يُعرَّف داخل Setup يُنشأ من جديد مع كل حرف يُكتب، فيُعاد بناء الحقل
+   ويضيع التركيز بعد أول حرف — ولا يستطيع المدعوّ كتابة كلمة مروره. */
+function Shell({ children }) {
+  return (
+    <div dir="rtl" className="login min-h-screen flex items-center justify-center p-4">
+      <div className="w-full panel p-7" style={{ maxWidth: 440, borderRadius: 24 }}>
+        <img src="/favicon.svg" alt="" width="56" height="56" className="mx-auto mb-4" />
+        {children}
+      </div>
+    </div>
+  );
+}
+
 export default function Setup({ token, onDone }) {
   const [state, setState] = useState({ loading: true, info: null, error: "" });
   const [password, setPassword] = useState("");
@@ -48,7 +61,7 @@ export default function Setup({ token, onDone }) {
 
   const submit = async () => {
     if (password.length < MIN) { setErr(`كلمة المرور ${MIN} حرفاً على الأقل.`); return; }
-    if (bytes > 72) { setErr("كلمة المرور طويلة جداً (الحد 72 بايتاً، والحرف العربي بايتان)."); return; }
+    if (bytes > 72) { setErr("كلمة المرور طويلة جداً. اختصرها: الحد 72 حرفاً إنجليزياً أو 36 عربياً."); return; }
     if (password !== confirm) { setErr("الكلمتان غير متطابقتين."); return; }
     setBusy(true); setErr("");
     try {
@@ -58,14 +71,6 @@ export default function Setup({ token, onDone }) {
       setErr(e?.arabic || "تعذّر الحفظ. قد يكون الرابط استُخدم أو انتهى.");
     } finally { setBusy(false); }
   };
-
-  const Shell = ({ children }) => (
-    <div dir="rtl" className="min-h-screen flex items-center justify-center p-4" style={{ background: C.bg }}>
-      <div className="w-full rounded-2xl p-6" style={{ maxWidth: 420, background: C.surface, border: `1px solid ${C.line}` }}>
-        {children}
-      </div>
-    </div>
-  );
 
   if (state.loading) return <Shell><div className="py-10 flex justify-center"><Spinner /></div></Shell>;
 
@@ -117,7 +122,7 @@ export default function Setup({ token, onDone }) {
         </Field>
         {password.length > 0 && (
           <p className="text-[11px]" style={{ color: password.length >= MIN && bytes <= 72 ? C.green : C.textFaint }}>
-            {password.length} حرفاً · {bytes} بايت {bytes > 72 ? "— تجاوزت الحد" : ""}
+            عدد الأحرف: {password.length}{bytes > 72 ? " — أطول من المسموح" : ""}
           </p>
         )}
         <Field label="تأكيد كلمة المرور">

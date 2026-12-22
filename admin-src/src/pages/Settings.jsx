@@ -1,10 +1,11 @@
 import React, { useState } from "react";
-import { Save, AlertTriangle, Link2Off, Info } from "lucide-react";
+import {
+  Save, AlertTriangle, Pencil, Sparkles, LifeBuoy, AtSign, BellRing, RefreshCw, ShieldCheck, SlidersHorizontal, Coins, Landmark, Globe,
+} from "lucide-react";
 import { api } from "../api.js";
 import { C, fmtDateTime } from "../theme.js";
 import {
-  Card, PageTitle, Button, Badge, Field, Input, Select, Textarea,
-  Spinner, ErrorBar, Table, Td, useAsync, Screen,
+  Card, PageTitle, Button, Badge, Field, Input, Select, Textarea, Spinner, ErrorBar, useAsync, Screen, IconChip, Notice,
 } from "../ui.jsx";
 import { Link, navigate } from "../router.js";
 import SiteFront from "./SiteFront.jsx";
@@ -65,7 +66,7 @@ export default function Settings({ me, toast, route = [] }) {
     <div>
       <PageTitle
         title="الإعدادات"
-        subtitle="لكل إعداد مصدر واحد. وما ليس مربوطاً بسلوك حقيقي بعد، مكتوب عليه ذلك."
+        subtitle="كل ما يمكن ضبطه في تنفس بحرية. يسري فور الحفظ، ويُسجَّل باسمك."
       />
 
       {d.sections?.billing && (
@@ -75,44 +76,35 @@ export default function Settings({ me, toast, route = [] }) {
         <TaxSection section={d.sections.tax} registryFor={registryFor} toast={toast} onSaved={state.reload} />
       )}
       {d.sections?.app && (
-        <Card>
-          <div className="flex items-center justify-between gap-3 flex-wrap">
-            <div>
-              <h3 className="text-sm font-bold" style={{ color: C.text }}>واجهة الموقع</h3>
-              <p className="text-[11px] leading-6" style={{ color: C.textMuted }}>روابط صفحات tanfs.net العامة (المتجران، والحسابات، والبريد) ونصّا سياسة الخصوصية وشروط الاستخدام.</p>
+        <Card className="mb-4">
+          <div className="flex items-center gap-3 flex-wrap">
+            <IconChip icon={Globe} tone="messages" size={42} />
+            <div className="min-w-0" style={{ flex: "1 1 260px" }}>
+              <h3 className="text-[15px] font-bold" style={{ color: C.text }}>واجهة الموقع</h3>
+              <p className="text-[12px] leading-6" style={{ color: C.textMuted }}>روابط صفحات tanfs.net (المتجران والحسابات والبريد)، ونصّا سياسة الخصوصية وشروط الاستخدام.</p>
             </div>
-            <Link to="/settings/site-front"><Button size="sm" variant="ghost">{d.sections.app.canEdit ? "تعديل" : "عرض"}</Button></Link>
+            <Link to="/settings/site-front"><Button variant="soft"><Pencil size={15} /> {d.sections.app.canEdit ? "تعديل" : "عرض"}</Button></Link>
           </div>
         </Card>
       )}
       {d.sections?.app && (
-        <AppSection section={d.sections.app} registryFor={registryFor} toast={toast} onSaved={state.reload} />
+        <AppSection section={d.sections.app} registryFor={registryFor} />
       )}
     </div>
   );
 }
 
-/** شارة الحالة — مربوط أم معروض فقط. */
+/** لا شارة لما يعمل — العمل هو الأصل. الشارة لما لا يغيّر شيئاً بعد. */
 function WiredBadge({ entry }) {
-  if (!entry) return null;
-  if (entry.wired) {
-    return <Badge color="green">مربوط</Badge>;
-  }
-  return (
-    <span className="inline-flex items-center gap-1">
-      <Link2Off size={11} color={C.amber} />
-      <Badge color="amber">لا يؤثر بعد</Badge>
-    </span>
-  );
+  return entry && !entry.wired ? <Badge color="amber">لا يؤثر</Badge> : null;
 }
 
-function Note({ entry }) {
-  if (!entry?.note) return null;
+function SectionHead({ icon, tone, title, children }) {
   return (
-    <p className="text-[11px] leading-6 mt-1 flex items-start gap-1.5" style={{ color: C.textFaint }}>
-      <Info size={11} className="mt-1 shrink-0" />
-      <span>{entry.note}</span>
-    </p>
+    <div className="flex items-start gap-3 mb-4">
+      <IconChip icon={icon} tone={tone} size={42} />
+      <div className="min-w-0"><h3 className="text-[15px] font-bold" style={{ color: C.text }}>{title}</h3><p className="text-[12px] leading-6" style={{ color: C.textMuted }}>{children}</p></div>
+    </div>
   );
 }
 
@@ -145,10 +137,7 @@ function BillingSection({ section, registryFor, toast, onSaved }) {
 
   return (
     <Card className="mb-4">
-      <h3 className="text-sm font-bold mb-1" style={{ color: C.text }}>الإعداد المالي</h3>
-      <p className="text-[11px] leading-6 mb-4" style={{ color: C.textMuted }}>
-        يسري على كل فاتورة تصدر بعد الحفظ. <strong>الفواتير الصادرة لا تتأثر</strong> — نسبتها مجمّدة في وثيقتها وقت إصدارها.
-      </p>
+      <SectionHead icon={Coins} tone="billing" title="الإعداد المالي">يسري على كل فاتورة تصدر بعد الحفظ. الفواتير الصادرة لا تتغيّر.</SectionHead>
 
       <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))" }}>
         <Field label={<span className="inline-flex items-center gap-2">نسبة الضريبة <WiredBadge entry={registryFor("vat_rate")} /></span>}
@@ -175,12 +164,10 @@ function BillingSection({ section, registryFor, toast, onSaved }) {
         الأسعار المعلنة شاملة الضريبة
       </label>
 
-      <Note entry={registryFor("vat_rate")} />
-
       {section.canEdit ? (
         <div className="mt-4 grid gap-3">
           <ErrorBar error={err} onClose={() => setErr("")} />
-          <div><Button onClick={save} busy={busy}><Save size={13} /> حفظ</Button></div>
+          <div><Button onClick={save} busy={busy}><Save size={15} /> حفظ</Button></div>
         </div>
       ) : (
         <p className="text-[11px] mt-4 flex items-center gap-1.5" style={{ color: C.textFaint }}>
@@ -214,11 +201,8 @@ function TaxSection({ section, registryFor, toast, onSaved }) {
 
   return (
     <Card className="mb-4">
-      <h3 className="text-sm font-bold mb-1" style={{ color: C.text }}>البيانات الضريبية للبائع</h3>
-      <p className="text-[11px] leading-6 mb-4" style={{ color: C.crisis }}>
-        ⚠️ الاسم النظامي والرقم الضريبي يدخلان <strong>حرفياً</strong> في رمز QR لكل فاتورة تصدر بعد الحفظ.
-        أي اختلاف عن شهادة التسجيل الضريبي عيب نظامي في الوثيقة.
-      </p>
+      <SectionHead icon={Landmark} tone="invoices" title="البيانات الضريبية للبائع">تظهر في كل فاتورة تصدر بعد الحفظ.</SectionHead>
+      <Notice tone="amber" icon={AlertTriangle}>اكتب الاسم النظامي والرقم الضريبي كما في شهادة التسجيل الضريبي حرفاً بحرف: يدخلان في رمز QR، وأي اختلاف يجعل الفاتورة مخالفة.</Notice>
 
       <div className="grid gap-3">
         <Field label={<span className="inline-flex items-center gap-2">الاسم النظامي <WiredBadge entry={registryFor("legal_name")} /></span>}>
@@ -236,7 +220,7 @@ function TaxSection({ section, registryFor, toast, onSaved }) {
       {section.canEdit ? (
         <div className="mt-4 grid gap-3">
           <ErrorBar error={err} onClose={() => setErr("")} />
-          <div><Button onClick={save} busy={busy}><Save size={13} /> حفظ</Button></div>
+          <div><Button onClick={save} busy={busy}><Save size={15} /> حفظ</Button></div>
         </div>
       ) : (
         <p className="text-[11px] mt-4 flex items-center gap-1.5" style={{ color: C.textFaint }}>
@@ -253,76 +237,61 @@ function TaxSection({ section, registryFor, toast, onSaved }) {
 /* ============================================================
    إعدادات التشغيل
    ============================================================ */
-/* ------------------------------------------------------------
-   عرض قيمة الإعداد.
-
-   المرحلة 6 أدخلت أول إعداد **منطقي** (مفتاح زر واتساب) وأول
-   إعداد يجوز أن يكون **فارغاً** (الرقم قبل ضبطه). وJSON.stringify
-   كان يعرضهما "true" و null خامّين — نصّ برمجي في شاشة يقرؤها
-   مالك لا مبرمج.
-   ------------------------------------------------------------ */
+/* قيمة الإعداد كما يقرؤها المالك: المنطقية «مفعّل/مطفأ»، والفارغة «غير مضبوط»، والرمز باسمه العربي. */
+const POLICY = { plus_only: "المشتركون فقط", all_verified: "كل حساب مفعّل" };
 function SettingValue({ value }) {
-  if (typeof value === "boolean") {
-    return (
-      <Badge color={value ? "green" : "textFaint"}>{value ? "مفعّل" : "مطفأ"}</Badge>
-    );
-  }
-  if (value === null || value === undefined || value === "") {
-    return <span style={{ color: C.textFaint }}>غير مضبوط</span>;
-  }
-  return <span style={{ color: C.textMuted }}>{typeof value === "string" ? value : JSON.stringify(value)}</span>;
+  if (typeof value === "boolean") return <Badge color={value ? "green" : "textMuted"}>{value ? "مفعّل" : "مطفأ"}</Badge>;
+  if (value === null || value === undefined || value === "") return <Badge>غير مضبوط</Badge>;
+  if (typeof value === "string") return <b className="text-[14px] break-words" style={{ color: C.text }}><bdi>{POLICY[value] || value}</bdi></b>;
+  return <b className="text-[14px]" style={{ color: C.text }}>{typeof value === "number" ? value.toLocaleString("en-US") : JSON.stringify(value)}</b>;
 }
 
-function AppSection({ section, registryFor, toast, onSaved }) {
+/* مجموعات الإعدادات بمعناها عند المالك. ما لا مجموعة له يظهر في «أخرى» ولا يختفي. */
+const GROUPS = [
+  { title: "سند", icon: Sparkles, tone: "content", keys: ["assistant_access_policy", "assistant_global_daily_cap"] },
+  { title: "الدعم وواتساب", icon: LifeBuoy, tone: "messages", keys: ["support_email", "support_hours", "whatsapp_enabled", "whatsapp_number"] },
+  { title: "الحسابات والمتجران", icon: AtSign, tone: "users", keys: ["social_x_handle", "social_instagram_handle", "social_tiktok_handle", "app_store_url", "google_play_url"] },
+  { title: "التذكير والبريد", icon: BellRing, tone: "notifications", keys: ["daily_reminder_time", "marketing_email_footer"] },
+  { title: "التجديد التلقائي", icon: RefreshCw, tone: "subscribers", keys: ["autorenew_notice_days", "autorenew_max_attempts", "autorenew_retry_hours"] },
+  { title: "اللوحة والاسم", icon: ShieldCheck, tone: "settings", keys: ["admin_session_minutes", "app_public_name"] },
+];
+
+function AppSection({ section, registryFor }) {
   const rows = section.values || [];
-  const unwired = rows.filter((r) => !registryFor(r.key)?.wired).length;
-
+  const known = new Set(GROUPS.flatMap((g) => g.keys));
+  const groups = [...GROUPS, { title: "أخرى", icon: SlidersHorizontal, tone: "settings", keys: rows.map((r) => r.key).filter((k) => !known.has(k)) }];
   return (
-    <Card>
-      <h3 className="text-sm font-bold mb-1" style={{ color: C.text }}>إعدادات التشغيل</h3>
-      <p className="text-[11px] leading-6 mb-4" style={{ color: C.textMuted }}>
-        {unwired > 0 && (
-          <>
-            <strong style={{ color: C.amber }}>{unwired} منها لا تؤثر بعد</strong> — الخادم يقدّمها،
-            وتطبيق المستخدم لا يقرؤها حتى يُحدَّث. مكتوبة كذلك عمداً بدل أن تُعرض كأنها تعمل.
-          </>
-        )}
-      </p>
-
-      <Table head={["الإعداد", "القيمة", "الحالة", "آخر تعديل", ""]}>
-        {rows.map((r) => {
-          const entry = registryFor(r.key);
-          return (
-            <tr key={r.key}>
-              <Td>
-                <span className="font-bold">{entry?.label || r.key}</span>
-                <span className="block text-[10px]" style={{ color: C.textFaint }}>{r.key}</span>
-              </Td>
-              <Td><SettingValue value={r.value} /></Td>
-              <Td><WiredBadge entry={entry} /></Td>
-              <Td>{r.updated_at ? fmtDateTime(r.updated_at) : "—"}</Td>
-              <Td>
-                <div className="flex justify-end">
-                  {section.canEdit && <Link to={`/settings/app/${encodeURIComponent(r.key)}`}><Button size="sm" variant="ghost">تعديل</Button></Link>}
+    <div className="grid gap-4 xl:grid-cols-2 items-start">
+      {groups.map((g) => {
+        const items = g.keys.map((k) => rows.find((r) => r.key === k)).filter(Boolean);
+        if (!items.length) return null;
+        return (
+          <section key={g.title} className="panel">
+            <h3 className="flex items-center gap-3 px-4 py-3 text-[15px] font-bold" style={{ color: C.text, borderBottom: `1px solid ${C.line}` }}>
+              <IconChip icon={g.icon} tone={g.tone} size={36} /> {g.title}
+            </h3>
+            {items.map((r) => {
+              const entry = registryFor(r.key);
+              return (
+                <div key={r.key} className="flex items-start gap-3 px-4 py-3" data-setting={r.key} style={{ borderTop: `1px solid ${C.lineSoft}` }}>
+                  <div className="min-w-0 flex-1">
+                    <p className="flex items-center gap-2 flex-wrap text-[13px] font-bold" style={{ color: C.textMuted }}>{entry?.label || r.key} <WiredBadge entry={entry} /></p>
+                    <p className="mt-1"><SettingValue value={r.value} /></p>
+                    {entry?.note && <p className="text-[12px] leading-6 mt-1" style={{ color: C.textFaint }}>{entry.note}</p>}
+                  </div>
+                  {section.canEdit && <Link to={`/settings/app/${encodeURIComponent(r.key)}`} aria-label={`تعديل ${entry?.label || r.key}`}><Button size="sm" variant="ghost"><Pencil size={14} /> تعديل</Button></Link>}
                 </div>
-              </Td>
-            </tr>
-          );
-        })}
-      </Table>
-
-      {rows.map((r) => registryFor(r.key)?.note && (
-        <div key={`n-${r.key}`} className="mt-2">
-          <p className="text-[10px]" style={{ color: C.textFaint }}>
-            <strong>{registryFor(r.key)?.label}:</strong> {registryFor(r.key)?.note}
-          </p>
-        </div>
-      ))}
-
-
-    </Card>
+              );
+            })}
+          </section>
+        );
+      })}
+    </div>
   );
 }
+
+/* ما يجوز تركه فارغاً: الفراغ يُرسل null، وهو في الخادم «غير مضبوط» فيختفي أثره. */
+const NULLABLE = new Set(["whatsapp_number", "marketing_email_footer", "social_x_handle", "social_instagram_handle", "social_tiktok_handle", "app_store_url", "google_play_url"]);
 
 function EditAppSetting({ setting, entry, onClose, onDone }) {
   const isNumber = typeof setting.value === "number";
@@ -343,12 +312,8 @@ function EditAppSetting({ setting, entry, onClose, onDone }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
 
-  /* KANAF-ORD-0001 R15-21: رقم واتساب يُمسح. الخادم يقبل null لمسحه منذ
-     المرحلة 6، والشاشة كانت ترفض الفراغ فيستحيل المسح منها. الفراغ هنا
-     = مسح صريح يُرسل null؛ الزر يختفي في التطبيق حتى لو بقي المفتاح
-     مرفوعاً (الخادم يقرّر ذلك). */
-  // التذييل التسويقي اختياري: مسحه = بلا تذييل؛ رابط إلغاء الاشتراك يُلحق بكل رسالة بث مستقلاً عنه (B-11)
-  const nullable = setting.key === "whatsapp_number" || setting.key === "marketing_email_footer";
+  const nullable = NULLABLE.has(setting.key);
+  const isPolicy = setting.key === "assistant_access_policy";
   const save = async (forceClear = false) => {
     const clearing = nullable && (forceClear || !String(value).trim());
     if (!isBool && !clearing && !String(value).trim()) { setErr("القيمة لا تكون فارغة."); return; }
@@ -365,9 +330,7 @@ function EditAppSetting({ setting, entry, onClose, onDone }) {
     <Screen title={entry?.label || setting.key} back="/settings" backLabel="الإعدادات">
       <div style={{ maxWidth: 560 }}>
         {entry && !entry.wired && (
-          <p className="text-[11px] leading-6 mb-3 rounded-xl px-3 py-2" style={{ background: C.amberSoft, color: C.amber }}>
-            ⚠️ هذا الإعداد لا يؤثر بعد. {entry.note}
-          </p>
+          <Notice tone="amber" icon={AlertTriangle}>{entry.note}</Notice>
         )}
         <div className="grid gap-3">
           {/* KANAF-ORD-0022 ملحق §2-3: ملاحظة الإعداد المربوط (ومنها لأي موضع هو) تحت حقله. */}
@@ -386,22 +349,19 @@ function EditAppSetting({ setting, entry, onClose, onDone }) {
                   </button>
                 ))}
               </div>
-            ) : String(setting.value ?? "").length > 60
+            ) : isPolicy ? (
+              <Select value={value} onChange={(e) => setValue(e.target.value)}>
+                {Object.entries(POLICY).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+              </Select>
+            ) : String(setting.value ?? "").length > 60 || setting.key === "marketing_email_footer"
               ? <Textarea rows={3} value={value} onChange={(e) => setValue(e.target.value)} />
-              : <Input value={value} inputMode={isNumber ? "numeric" : undefined} onChange={(e) => setValue(e.target.value)} />}
+              : <Input value={value} dir={/_url$|_handle$|_email$|_number$|_time$/.test(setting.key) ? "ltr" : undefined} type={setting.key === "daily_reminder_time" ? "time" : "text"} inputMode={isNumber ? "numeric" : undefined} onChange={(e) => setValue(e.target.value)} />}
           </Field>
-          {nullable && (
-            <p className="text-[11px] leading-5" style={{ color: C.textFaint }}>
-              {setting.key === "whatsapp_number"
-                ? "اترك الحقل فارغاً أو اضغط «مسح الرقم» لإزالته. بلا رقم صالح لا يظهر زر واتساب في التطبيق حتى لو كان مفتاح الإظهار مفعّلاً — فلا رابط مكسور."
-                : "اترك الحقل فارغاً أو اضغط «مسح التذييل» لتُرسل رسائل البث بلا تذييل. رابط إلغاء الاشتراك يُضاف لكل رسالة بث دائماً ولا يتأثر."}
-            </p>
-          )}
           <ErrorBar error={err} onClose={() => setErr("")} />
           <div className="flex gap-2">
-            <Button onClick={() => save(false)} busy={busy}>حفظ</Button>
+            <Button onClick={() => save(false)} busy={busy}><Save size={15} /> حفظ</Button>
             {nullable && setting.value !== null && setting.value !== "" && (
-              <Button variant="warn" onClick={() => save(true)} disabled={busy}>{setting.key === "whatsapp_number" ? "مسح الرقم" : "مسح التذييل"}</Button>
+              <Button variant="warn" onClick={() => save(true)} disabled={busy}>مسح القيمة</Button>
             )}
             <Button variant="ghost" onClick={onClose} disabled={busy}>إلغاء</Button>
           </div>

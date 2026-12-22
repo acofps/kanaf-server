@@ -1,18 +1,22 @@
 import React, { useState } from "react";
-import { KeyRound, PlugZap, Trash2, ShieldCheck } from "lucide-react";
+import { KeyRound, PlugZap, Trash2, ShieldCheck, Mail, MessageSquare, MessageCircle, Calculator, CreditCard, WalletCards, Plug, AlertTriangle } from "lucide-react";
 import { api } from "../api.js";
 import { C, fmtDateTime } from "../theme.js";
-import { Card, PageTitle, Button, Badge, Spinner, ErrorBar, Screen, Field, Input, useAsync, ConfirmPrompt } from "../ui.jsx";
-import { Link, navigate } from "../router.js";
+import { Card, PageTitle, Button, Badge, Spinner, ErrorBar, Screen, Field, Input, useAsync, ConfirmPrompt, IconChip, Notice } from "../ui.jsx";
+import { navigate } from "../router.js";
 
 /* ============================================================
    التكاملات — صفحة اعتمادات، لا تكامل (KANAF-ORD-0008 §7)
 
-   حفظ مفتاح هنا لا يجعل الخدمة تعمل. لا شيء في الدفع أو الفوترة أو
-   البريد يقرأ هذه المفاتيح اليوم؛ كل ربط فعلي أمر مستقل.
+   واتساب وحده يقرأ مفاتيحه من هنا (notifications/channels.js). البريد والدفع يعملان من إعداد
+   الخادم، والباقي غير مربوط؛ وكل بطاقة تقول ذلك (use في integrations/catalog.js).
    المفاتيح مشفَّرة في الخادم، ولا يصل إلى هذه الصفحة منها إلا آخر
    أربعة محارف. للمالك وحده.
    ============================================================ */
+
+const LOOK = {
+  mailgun: [Mail, "sent"], sms: [MessageSquare, "carts"], whatsapp: [MessageCircle, "green"], qoyod: [Calculator, "billing"], moyasar: [CreditCard, "invoices"], tamara: [WalletCards, "discounts"],
+};
 
 export default function Integrations({ toast, route = [] }) {
   const state = useAsync(() => api.listIntegrations(), []);
@@ -36,26 +40,28 @@ function IntegrationList({ toast, state }) {
 
   return (
     <div>
-      <PageTitle title="التكاملات" subtitle="اعتمادات الخدمات الخارجية — تُحفظ مشفَّرة، وتُعرض مقنَّعة. حفظها لا يشغّل أي خدمة." />
+      <PageTitle title="التكاملات" subtitle="مفاتيح الخدمات الخارجية. تُحفظ مشفَّرة ولا يظهر منها إلا آخر أربعة أحرف." />
       {d && !d.encryptionConfigured && (
-        <div className="rounded-xl px-4 py-3 mb-4 text-[12px] leading-6" style={{ background: C.amberSoft, color: C.amber }}>
-          الحفظ معطّل: متغيّر البيئة <code dir="ltr">INTEGRATIONS_ENC_KEY</code> غير مضبوط على الخادم. لا تُحفظ المفاتيح بنص صريح بحال.
-        </div>
+        <Notice tone="amber" icon={AlertTriangle}>
+          الحفظ متوقّف: مفتاح التشفير <code dir="ltr">INTEGRATIONS_ENC_KEY</code> غير مضبوط على الخادم، ولا نحفظ مفتاحاً بلا تشفير.
+        </Notice>
       )}
       <ErrorBar error={state.error} />
       {state.loading ? <div className="py-8 flex justify-center"><Spinner /></div> : (
         <div className="grid gap-4 lg:grid-cols-2">
           {(d?.services || []).map((s) => (
             <Card key={s.service}>
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <p className="text-sm font-bold">{s.label}</p>
-                {s.testAvailable
-                  ? <Button size="sm" variant="ghost" onClick={() => setTest(s.service)}><span className="inline-flex items-center gap-1.5"><PlugZap size={14} /> فحص الاتصال</span></Button>
-                  : <span className="text-[11px]" style={{ color: C.textFaint }}>فحص الاتصال ينتظر توثيق المزوّد</span>}
+              <div className="flex items-start gap-3 mb-3">
+                <IconChip icon={(LOOK[s.service] || [Plug])[0]} tone={(LOOK[s.service] || [Plug, "integrations"])[1]} size={44} />
+                <div className="min-w-0 flex-1">
+                  <h3 className="text-[15px] font-bold" style={{ color: C.text }}>{s.label}</h3>
+                  <p className="text-[12px] leading-6" style={{ color: C.textMuted }}>{s.use}</p>
+                </div>
+                {s.testAvailable && s.fields.some((f) => f.configured) && <Button size="sm" variant="soft" onClick={() => setTest(s.service)}><PlugZap size={14} /> فحص</Button>}
               </div>
               {results[s.service] && (
                 <div className="mb-3"><Badge color={results[s.service].ok ? "green" : "crisis"}>
-                  {results[s.service].ok ? `متصل (${results[s.service].httpStatus})` : `فشل: ${results[s.service].httpStatus || results[s.service].error}`}
+                  {results[s.service].ok ? "الاتصال سليم" : `فشل: ${results[s.service].httpStatus || results[s.service].error}`}
                 </Badge></div>
               )}
               <div className="grid gap-2">
@@ -64,15 +70,14 @@ function IntegrationList({ toast, state }) {
                     <div className="min-w-0">
                       <p className="text-[12px] font-bold">{f.label}</p>
                       <p className="text-[11px]" style={{ color: C.textFaint }}>
-                        <code dir="ltr">{s.service}_{f.key}</code>
-                        {f.configured ? <> · <span dir="ltr">{f.masked}</span> · {fmtDateTime(f.updatedAt)} · {f.updatedBy}</> : " · غير مضبوط"}
+                        {f.configured ? <><bdi dir="ltr">{f.masked}</bdi> · {fmtDateTime(f.updatedAt)} · {f.updatedBy}</> : "غير مضبوط"}
                       </p>
                     </div>
                     <div className="flex gap-1 shrink-0">
                       <Button size="sm" variant="ghost" disabled={!d.encryptionConfigured} onClick={() => navigate(`/integrations/${s.service}/${f.key}`)}>
-                        <span className="inline-flex items-center gap-1"><KeyRound size={13} /> {f.configured ? "استبدال" : "ضبط"}</span>
+                        <KeyRound size={14} /> {f.configured ? "استبدال" : "ضبط"}
                       </Button>
-                      {f.configured && <Button size="sm" variant="ghost" onClick={() => setDel({ service: s.service, key: f.key })}><Trash2 size={13} /></Button>}
+                      {f.configured && <Button size="sm" variant="danger" onClick={() => setDel({ service: s.service, key: f.key, label: f.label })}><Trash2 size={14} /> حذف</Button>}
                     </div>
                   </div>
                 ))}
@@ -82,7 +87,7 @@ function IntegrationList({ toast, state }) {
         </div>
       )}
 
-      <ConfirmPrompt open={!!del} title="حذف المفتاح" danger onClose={() => setDel(null)}
+      <ConfirmPrompt open={!!del} title={`حذف «${del?.label || ""}»`} description="تتوقف الخدمة التي تستعمله، ولا يمكن استرجاعه: ستحتاج نسخه من جديد من موقع المزوّد." danger onClose={() => setDel(null)}
         onConfirm={async () => { await api.deleteIntegrationKey(del.service, del.key); setDel(null); state.reload(); }} />
       <ConfirmPrompt open={!!test} title="فحص الاتصال" description="قراءة واحدة من المزوّد. تُسجَّل النتيجة في سجل الإجراءات بلا أي مفتاح."
         onClose={() => setTest(null)}
@@ -103,7 +108,7 @@ function SetModal({ target, onClose, onDone }) {
   };
   return (
     <Screen title={target ? `ضبط: ${target.label}` : ""} back="/integrations" backLabel="التكاملات">
-      <div className="grid gap-3">
+      <div className="grid gap-3" style={{ maxWidth: 620 }}>
         <div className="flex items-start gap-2 text-[12px] leading-6" style={{ color: C.textMuted }}>
           <ShieldCheck size={16} className="shrink-0 mt-1" />
           تُشفَّر القيمة في الخادم قبل التخزين، ولا تعود إلى أي شاشة بعد الحفظ — يظهر آخر أربعة محارف فقط.

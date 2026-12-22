@@ -109,7 +109,7 @@ function Subscriptions({ me }) {
   const rows = state.data?.subscriptions || [];
   return (
     <Card>
-      <div className="flex gap-2 mb-3 flex-wrap items-center">
+      <div className="filters flex gap-2 mb-4 flex-wrap items-center">
         <div className="flex-1 min-w-[200px]"><SearchBox value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="بحث بالاسم أو البريد أو المعرّف" /></div>
         <Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
           <option value="all">كل الحالات</option>
@@ -152,7 +152,7 @@ function Payments({ me, toast }) {
 
   return (
     <Card>
-      <div className="flex gap-2 mb-3 flex-wrap items-center">
+      <div className="filters flex gap-2 mb-4 flex-wrap items-center">
         <div className="flex-1 min-w-[200px]"><SearchBox value={search} onChange={(v) => { setSearch(v); setPage(1); }} placeholder="بحث بالبريد أو رقم المعاملة أو المعرّف" /></div>
         <Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
           <option value="all">كل الحالات</option>
@@ -298,7 +298,7 @@ function Events({ me, toast }) {
   const summary = state.data?.summary || {};
   return (
     <Card>
-      <div className="flex gap-2 mb-3 items-center flex-wrap">
+      <div className="filters flex gap-2 mb-4 flex-wrap items-center">
         <Select value={status} onChange={(e) => { setStatus(e.target.value); setPage(1); }}>
           <option value="all">كل الحالات</option>
           {Object.entries(EVT_STATUS).map(([k, l]) => <option key={k} value={k}>{l}{summary[k] !== undefined ? ` (${summary[k]})` : ""}</option>)}
@@ -360,7 +360,7 @@ function Holds({ me, toast }) {
   const canAct = can(me, "payments:reconcile");
   return (
     <Card>
-      <div className="flex gap-2 mb-3 items-center flex-wrap">
+      <div className="filters flex gap-2 mb-4 flex-wrap items-center">
         <Select value={status} onChange={(e) => setStatus(e.target.value)} data-testid="holds-status">
           {Object.entries(HOLD_STATUS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
           <option value="all">الكل</option>

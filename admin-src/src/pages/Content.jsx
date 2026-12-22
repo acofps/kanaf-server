@@ -201,7 +201,7 @@ function EditPresentation({ item, me, onClose, onDone }) {
     <Screen title={`تعديل «${nameOf(item)}»`} back="/content" backLabel="المحتوى">
       <div className="space-y-3" style={{ maxWidth: 620 }}>
         <Field label="العنوان"><Input value={title} onChange={(e) => setTitle(e.target.value)} /></Field>
-        <Field label="التصنيف"><Input value={category} onChange={(e) => setCategory(e.target.value)} /></Field>
+        <Field label="التصنيف" hint="رمز يجمع العناصر المتشابهة. اتركه كما هو إن لم تكن متأكداً."><Input value={category} onChange={(e) => setCategory(e.target.value)} /></Field>
         <Field label="ترتيب العرض"><Input type="number" value={order} onChange={(e) => setOrder(e.target.value)} /></Field>
         <Field label="لمن يظهر" hint={canTier ? "تحويله بين مجاني وتنفس+ قرار مالي، ويُسجَّل باسمك في سجل الإجراءات." : "يحتاج صلاحية مدير."}>
           <Select value={tier} disabled={!canTier} onChange={(e) => setTier(e.target.value)}>

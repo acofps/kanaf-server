@@ -32,7 +32,7 @@ integrationsRouter.get("/integrations", requireAdminAuth, requirePermission(PERM
     res.json({
       encryptionConfigured: encryptionConfigured(),
       services: Object.entries(INTEGRATIONS).map(([service, d]) => ({
-        service, label: d.label, testAvailable: Boolean(d.test),
+        service, label: d.label, use: d.use, used: d.used, testAvailable: Boolean(d.test),
         fields: Object.entries(d.fields).map(([key, label]) => {
           const s = stored.get(`${service}.${key}`);
           return { key, label, configured: Boolean(s), masked: s ? `••••${s.last4}` : null,
