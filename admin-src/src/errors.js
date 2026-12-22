@@ -40,6 +40,7 @@ export const ERROR_AR = {
   recheck_failed: "تعذّرت إعادة الفحص — التفاصيل في سجل الخادم.",
   hold_not_open: "هذا الحدث لم يعد مفتوحاً.",
   session_minutes_must_be_5_to_60: "عمر الجلسة عدد صحيح من 5 إلى 60 دقيقة.",
+  assistant_global_cap_0_to_100000: "الحد اليومي عدد صحيح من 0 إلى 100000.",
   invalid_assistant_policy: "القيمة يجب أن تكون all_verified أو plus_only.",
   /* KANAF-ORD-0013 §4.3 */
   email_taken: "هذا البريد مسجّل لحساب آخر.",

@@ -13,7 +13,7 @@ process.env.SKIP_PDF_BOOT_CHECK = "1";
 process.env.ALLOWED_ORIGINS = "http://127.0.0.1:5173";
 process.env.ANTHROPIC_API_KEY = "sk-ant-guarded-fake";
 process.env.CHAT_MAX_PER_15MIN = "1000"; process.env.PLAN_MAX_PER_15MIN = "1000";
-process.env.CHAT_MAX_PER_DAY = "3"; process.env.PLAN_MAX_PER_DAY = "2"; process.env.ASSISTANT_GLOBAL_MAX_PER_DAY = "9";
+process.env.CHAT_MAX_PER_DAY = "3"; process.env.PLAN_MAX_PER_DAY = "2"; process.env.ASSISTANT_GLOBAL_MAX_PER_DAY = "7";
 const logs = []; const rl = console.log, re = console.error, rw = console.warn;
 console.log = (...a) => logs.push(a.join(" ")); console.error = console.log; console.warn = console.log;
 
@@ -55,6 +55,26 @@ await step("P0", async () => {
 await step("P12", async () => {
   const { rows } = await query(`SELECT array_to_string(features, '|') AS f, price_sar FROM subscription_plans WHERE plan_key = 'monthly'`);
   ok("P12 ميزات الباقة لا تَعِد بسند «غير محدودة»، والسعر لم يُمسّ (038)", rows[0].f.includes("مناقشة سند يومياً") && !rows[0].f.includes("غير محدودة") && Number(rows[0].price_sar) === 29, JSON.stringify(rows[0]));
+});
+/* 039: السقف العام من إعداد اللوحة. متغيّر البيئة هنا 7 عمداً — فبلوغ 9 أدناه يثبت أن الإعداد هو الساري. */
+await step("P13", async () => {
+  const { rows } = await query(`SELECT value FROM app_settings WHERE key = 'assistant_global_daily_cap'`);
+  ok("P13 بعد الترحيل: السقف العام في الإعدادات 2000", rows[0]?.value === 2000, JSON.stringify(rows[0]));
+  await query(`UPDATE app_settings SET value = '9'::jsonb WHERE key = 'assistant_global_daily_cap'`);
+});
+await step("P14", async () => {
+  /* 040: سعر التجربة 1.00 وحده يُصحَّح، وبسطر سجلّ؛ وما غيّره المالك لا يُمسّ */
+  const fs = await import("node:fs"); const sql = fs.readFileSync("db/migrations/040_monthly_price_29.sql", "utf8");
+  await query(`INSERT INTO admin_users (name, email, password_hash, role) VALUES ('مالك', 'own-o51@kanaf.test', 'x', 'owner')`);
+  const price = async () => Number((await query(`SELECT price_sar FROM subscription_plans WHERE plan_key = 'monthly'`)).rows[0].price_sar);
+  const logged = async () => (await query(`SELECT count(*)::int AS n FROM admin_action_log WHERE action = 'plan_price_changed'`)).rows[0].n;
+  await query(`UPDATE subscription_plans SET price_sar = 1 WHERE plan_key = 'monthly'`);
+  await query(sql); const p1 = await price(), l1 = await logged();
+  await query(`UPDATE subscription_plans SET price_sar = 35 WHERE plan_key = 'monthly'`);
+  await query(sql); const p2 = await price(), l2 = await logged();
+  await query(`UPDATE subscription_plans SET price_sar = 29 WHERE plan_key = 'monthly'`);
+  const others = (await query(`SELECT price_sar::text AS p FROM subscription_plans WHERE plan_key <> 'monthly' ORDER BY display_order`)).rows.map((r) => r.p).join();
+  ok("P14 040: ‏1 ← 29 بسطر سجلّ واحد، وسعر آخر للمالك (35) لا يُمسّ، وبقية الباقات كما هي", p1 === 29 && l1 === 1 && p2 === 35 && l2 === 1 && others === "139.00,229.00", JSON.stringify([p1, l1, p2, l2, others]));
 });
 await step("P1", async () => {
   const x = await chat(free), y = await plan(free);
@@ -116,6 +136,16 @@ await step("P6", async () => {
   ok("P6+ وسطر سجلّ واحد لليوم رغم تكرار الرفض", logs.filter((l) => l.includes("القاطع العام")).length === 1, String(logs.filter((l) => l.includes("القاطع العام")).length));
   const again = await plan(d);
   ok("P6++ وقفل الخطة يتحرّر بعد الرفض (503 لا 409)", again.status === 503, String(again.status));
+});
+await step("P15", async () => {
+  await query(`UPDATE app_settings SET value = '10'::jsonb WHERE key = 'assistant_global_daily_cap'`);
+  const e = await makeUser("e", true);
+  const x = await chat(e), y = await chat(e);
+  ok("P15 رفع السقف من الإعدادات بعد بلوغه يعيد سند فوراً بلا إعادة تشغيل (9←10: نداء واحد يمرّ ثم 503)", x.status === 500 && y.status === 503, `${x.status}/${y.status}`);
+  await query(`UPDATE app_settings SET value = '0'::jsonb WHERE key = 'assistant_global_daily_cap'`);
+  ok("P15+ وصفر يوقف سند كلياً", (await chat(e)).status === 503);
+  await query(`UPDATE app_settings SET value = '"x"'::jsonb WHERE key = 'assistant_global_daily_cap'`);
+  ok("P15++ وقيمة فاسدة في الجدول تعود إلى البديل لا إلى «بلا سقف»", (await cap.getGlobalDailyCap()) === 7);
 });
 await step("P7", async () => {
   const rs = [await chat(null, RISK), await plan(null, RISK), await chat(a, RISK), await plan(a, RISK), await chat(free, RISK)];

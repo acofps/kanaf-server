@@ -58,7 +58,7 @@ export default function Settings({ me, toast, route = [] }) {
     const setting = (d.sections?.app?.values || []).find((r) => r.key === route[1]);
     if (!setting || !d.sections?.app?.canEdit) return <Screen title="الإعداد" back="/settings"><ErrorBar error="الإعداد غير موجود أو لا تملك تعديله." /></Screen>;
     return <EditAppSetting setting={setting} entry={registryFor(setting.key)}
-      onClose={() => navigate("/settings")} onDone={() => { toast("حُفظ الإعداد."); navigate("/settings"); }} />;
+      onClose={() => navigate("/settings")} onDone={() => { toast("حُفظ الإعداد."); state.reload(); navigate("/settings"); }} />;
   }
 
   return (
