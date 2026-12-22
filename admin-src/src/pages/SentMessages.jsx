@@ -4,7 +4,7 @@ import { api } from "../api.js";
 import { useQueryState } from "../router.js";
 import { UserLink } from "./Users.jsx";
 import { C, fmtDateTime, DELIVERY_STATUS, CHANNEL_LABEL } from "../theme.js";
-import { ERROR_AR } from "../errors.js";
+import { deliveryReason } from "../errors.js";
 import {
   Card, PageTitle, Badge, Spinner, Empty, ErrorBar, Table, Td, Pager, Field, Select, Tiles, toneOf, useAsync,
 } from "../ui.jsx";
@@ -36,12 +36,6 @@ const KIND_LABEL = {
   subscription_confirmed: "تأكيد الاشتراك",
 };
 const SOURCE_ICON = { campaign: [Megaphone, "notifications"], inbox: [Smartphone, "users"], system: [Cog, "settings"] };
-/* رموز التسليم التي يكتبها الخادم (notifications/) — وما ليس هنا يُعرض رمزه كما هو. */
-const FAIL_AR = {
-  mail_not_configured: "البريد غير مضبوط على الخادم", push_not_configured: "إشعارات الجهاز غير مضبوطة", no_push_subscription: "العضو لم يفعّل إشعارات جهازه",
-  marketing_opt_out: "العضو أوقف الرسائل التسويقية", no_phone: "لا رقم جوال للعضو", send_error: "رفض المزوّد الإرسال أو تعذّر الوصول إليه",
-  channel_disabled: "القناة موقوفة", sms_provider_not_configured: "مزوّد الرسائل النصية غير مضبوط", whatsapp_not_configured: "واتساب غير مضبوط", unknown_channel: "قناة غير معروفة",
-};
 
 export default function SentMessages() {
   /* KANAF-ORD-0013 §10: تُعرض الرسائل مباشرةً بلا مطالبة بسبب. الوصول يُسجَّل في
@@ -134,7 +128,7 @@ export default function SentMessages() {
                     <Td className="max-w-xs">
                       {m.errorCode ? (
                         <span className="text-[11px]" style={{ color: C.textMuted }}>
-                          {FAIL_AR[m.errorCode] || ERROR_AR[m.errorCode] || <code dir="ltr">{m.errorCode}</code>}{m.errorDetail ? <span className="block" dir="auto">{m.errorDetail}</span> : null}
+                          {deliveryReason(m.errorCode) || <code dir="ltr">{m.errorCode}</code>}{m.errorDetail ? <span className="block" dir="auto">{m.errorDetail}</span> : null}
                         </span>
                       ) : "—"}
                     </Td>

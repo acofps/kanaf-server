@@ -153,8 +153,23 @@ export async function getPublishedCatalog() {
  * وتُفقد أخرى بين الصفحات، وهو نفس العطب الذي أُصلح في قائمة
  * المستخدمين.
  */
+const CONTENT_STATES = {
+  live: `(${PUBLISHED_SQL})`,
+  review: `ci.clinical_review_status = 'review_required'`,
+  hidden: `NOT (${PUBLISHED_SQL}) AND ci.clinical_review_status <> 'review_required'`,
+};
+
+/** أعداد الحالات والأنواع كلها، لمربعات الصفحة وتبويباتها. */
+export async function getAdminCatalogCounts() {
+  const { rows } = await query(
+    `SELECT ci.content_type AS type, count(*)::int AS all,
+            ${Object.entries(CONTENT_STATES).map(([k, sql]) => `count(*) FILTER (WHERE ${sql})::int AS ${k}`).join(", ")}
+     ${CATALOG_BASE} GROUP BY ci.content_type`);
+  return Object.fromEntries(rows.map(({ type, ...n }) => [type, n]));
+}
+
 export async function getAdminCatalog({
-  type = null, status = null, search = null, published = null,
+  type = null, status = null, search = null, published = null, state = null,
   limit = 50, offset = 0,
 } = {}) {
   const where = [];
@@ -163,9 +178,11 @@ export async function getAdminCatalog({
   if (type) { params.push(type); where.push(`ci.content_type = $${params.length}`); }
   if (status) { params.push(status); where.push(`ci.clinical_review_status = $${params.length}`); }
   if (search) {
-    params.push(`%${search}%`);
+    params.push(`%${search.replace(/[%_\\]/g, "\\$&")}%`);
     where.push(`(cp.title ILIKE $${params.length} OR ci.content_key ILIKE $${params.length})`);
   }
+  /* state: ثلاث حالات لا تتقاطع ومجموعها الكل — ظاهر، ينتظر المراجعة، مخفي (KANAF-ORD-0053). */
+  if (Object.hasOwn(CONTENT_STATES, state || "")) where.push(CONTENT_STATES[state]);
   if (published === true) where.push(`(${PUBLISHED_SQL})`);
   if (published === false) where.push(`NOT (${PUBLISHED_SQL})`);
 
@@ -207,12 +224,12 @@ export async function getAdminCatalog({
  */
 function hiddenReason(row) {
   if (row.is_live) return null;
-  if (row.missing_presentation) return "لا يوجد صف عرض لهذا العنصر — لن يظهر إطلاقاً";
-  if (row.clinical_review_status === "rejected") return "مرفوض في المراجعة السريرية";
-  if (row.clinical_review_status === "retired") return "متقاعد";
-  if (row.clinical_review_status !== "approved") return "قيد المراجعة السريرية";
-  if (!row.launch_enabled) return "مفتاح الإطلاق مغلق";
-  if (row.publish_at && new Date(row.publish_at) > new Date()) return "مجدول للنشر لاحقاً";
+  if (row.missing_presentation) return "بلا بيانات عرض — لن يظهر إطلاقاً";
+  if (row.clinical_review_status === "rejected") return "مرفوض في المراجعة";
+  if (row.clinical_review_status === "retired") return "مسحوب";
+  if (row.clinical_review_status !== "approved") return "ينتظر المراجعة";
+  if (!row.launch_enabled) return "أوقفته الإدارة";
+  if (row.publish_at && new Date(row.publish_at) > new Date()) return "مجدول للظهور لاحقاً";
   if (row.unpublish_at && new Date(row.unpublish_at) <= new Date()) return "انتهى وقت عرضه";
   return "غير منشور";
 }

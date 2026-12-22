@@ -20,7 +20,10 @@ const reasonOf = (req) => String(req.body?.reason || "").trim();
 discountsRouter.get("/discount-codes", requireAdminAuth, requirePermission("discounts:view"), async (req, res) => {
   try {
     const { page, pageSize, offset } = readPaging(req, { defaultSize: 25, maxSize: 100 });
-    const { rows: [{ total }] } = await query(`SELECT count(*)::int AS total FROM discount_codes`);
+    const { rows: [counts] } = await query(
+      `SELECT count(*)::int AS all, count(*) FILTER (WHERE is_active)::int AS active, count(*) FILTER (WHERE NOT is_active)::int AS stopped,
+              (SELECT count(*)::int FROM discount_code_redemptions) AS used FROM discount_codes`);
+    const total = counts.all;
     const { rows } = await query(
       `SELECT dc.id, dc.code, dc.kind, dc.value, dc.valid_from, dc.valid_until, dc.max_redemptions, dc.plan_keys,
               dc.is_active, dc.note, dc.created_at,
@@ -30,7 +33,7 @@ discountsRouter.get("/discount-codes", requireAdminAuth, requirePermission("disc
        ORDER BY dc.created_at DESC, dc.id LIMIT $1 OFFSET $2`, [pageSize, offset]);
     res.json({
       codes: rows.map((r) => ({ ...r, value: Number(r.value) })),
-      linkedToPayments: false,
+      linkedToPayments: false, counts,
       page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)),
     });
   } catch (err) { return fail(res, err, "admin/discount-codes:list", req); }

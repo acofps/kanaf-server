@@ -1,15 +1,14 @@
-import React, { useEffect, useState } from "react";
-import { Plus, Pencil, Power } from "lucide-react";
+import React, { useState } from "react";
+import { Plus, Pencil, Power, CreditCard, CalendarDays, CalendarRange, Check } from "lucide-react";
 import { api } from "../api.js";
 import { Link, navigate } from "../router.js";
 import { C, can } from "../theme.js";
 import {
-  Card, PageTitle, Button, Badge, Field, Input, Textarea, Spinner, Empty,
-  ErrorBar, Screen, ConfirmPrompt, Table, Td, useAsync,
+  PageTitle, Button, Badge, Field, Input, Textarea, Spinner, Empty, ErrorBar, Screen, ConfirmPrompt, IconChip, useAsync,
 } from "../ui.jsx";
 
 /* ============================================================
-   الباقات والبيانات الضريبية.
+   الباقات (البيانات الضريبية في «الإعدادات»).
 
    السعر هنا هو ما يُحصَّل فعلاً، فأي تعديل عليه يظهر في الفاتورة
    القادمة مباشرة. ومفتاح الباقة (`plan_key`) لا يُعدَّل بعد
@@ -51,54 +50,45 @@ function PlanList({ me, toast }) {
   return (
     <div>
       <PageTitle title="الباقات" subtitle="السعر المعروض هنا هو ما يُحصَّل ويظهر في الفاتورة.">
-        {canEdit && <Link to="/plans/new"><Button size="sm"><Plus size={13} /> باقة جديدة</Button></Link>}
+        {canEdit && <Link to="/plans/new"><Button><Plus size={16} /> باقة جديدة</Button></Link>}
       </PageTitle>
 
-      <Card className="mb-4">
-        <ErrorBar error={state.error} />
-        {state.loading ? (
-          <div className="py-8 flex justify-center"><Spinner /></div>
-        ) : plans.length === 0 ? (
-          <Empty>لا توجد باقات.</Empty>
-        ) : (
-          <Table head={["المفتاح", "الاسم", "السعر", "المدة", "المزايا", "الحالة", ""]}>
+      <ErrorBar error={state.error} />
+      {state.loading && !state.data ? <div className="py-8 flex justify-center"><Spinner /></div>
+        : plans.length === 0 ? <div className="panel"><Empty icon={CreditCard}>لا باقات بعد.</Empty></div>
+        : (
+          <div className="cards">
             {plans.map((p) => (
-              <tr key={p.id}>
-                <Td><code className="text-[10px]">{p.plan_key}</code></Td>
-                <Td className="font-bold">{p.name}</Td>
-                <Td>{Number(p.price_sar).toLocaleString("en-US")} ر.س</Td>
-                <Td>{p.duration_days} يوم</Td>
-                <Td className="max-w-xs">
-                  <span style={{ color: C.textMuted }}>
-                    {(Array.isArray(p.features) ? p.features : []).join(" · ") || "—"}
-                  </span>
-                </Td>
-                <Td>
-                  <Badge color={p.is_active ? "green" : "textFaint"}>{p.is_active ? "فعّالة" : "متوقفة"}</Badge>
-                </Td>
-                <Td>
-                  {canEdit && (
-                    <div className="flex gap-1.5 justify-end">
-                      <Link to={`/plans/${encodeURIComponent(p.plan_key)}`}><Button size="sm" variant="ghost"><Pencil size={12} /> تعديل</Button></Link>
-                      <Button size="sm" variant={p.is_active ? "warn" : "good"} busy={busyId === p.id}
-                        onClick={() => toggle(p)}>
-                        <Power size={12} /> {p.is_active ? "إيقاف" : "تفعيل"}
-                      </Button>
-                    </div>
-                  )}
-                </Td>
-              </tr>
+              <article key={p.id} className="row-card" data-bar data-testid="plan-card" style={{ "--bar": p.is_active ? C.green : C.line }}>
+                <div className="flex items-start gap-3">
+                  <IconChip icon={p.duration_days >= 300 ? CalendarRange : CalendarDays} tone={p.duration_days >= 300 ? "content" : "plans"} size={46} />
+                  <div className="min-w-0 flex-1">
+                    <h3 className="text-base font-bold" style={{ color: C.text }}>{p.name}</h3>
+                    <p className="text-[12px]" style={{ color: C.textMuted }}>المدة: {p.duration_days} يوم</p>
+                  </div>
+                  <Badge color={p.is_active ? "green" : "textMuted"}>{p.is_active ? "معروضة للبيع" : "موقوفة"}</Badge>
+                </div>
+                <p className="my-4" style={{ color: C.text }}><b className="text-[30px] leading-none">{Number(p.price_sar).toLocaleString("en-US")}</b> <span className="text-[13px]" style={{ color: C.textMuted }}>ر.س</span></p>
+                <ul className="grid gap-2 mb-4">
+                  {(Array.isArray(p.features) ? p.features : []).map((x) => (
+                    <li key={x} className="flex items-start gap-2 text-[13px] leading-6" style={{ color: C.textMuted }}><Check size={16} color={C.green} className="shrink-0 mt-1" /> {x}</li>
+                  ))}
+                </ul>
+                {canEdit && (
+                  <div className="flex gap-2 pt-3 mt-auto" style={{ borderTop: `1px solid ${C.lineSoft}` }}>
+                    <Link to={`/plans/${encodeURIComponent(p.plan_key)}`}><Button size="sm" variant="soft"><Pencil size={14} /> تعديل</Button></Link>
+                    <Button size="sm" variant={p.is_active ? "warn" : "good"} busy={busyId === p.id} onClick={() => toggle(p)}><Power size={14} /> {p.is_active ? "إيقاف البيع" : "عرض للبيع"}</Button>
+                  </div>
+                )}
+              </article>
             ))}
-          </Table>
+          </div>
         )}
       <ConfirmPrompt open={!!toggling}
         title={toggling?.is_active ? `إيقاف باقة «${toggling?.name}»` : `تفعيل باقة «${toggling?.name || ""}»`}
         description={toggling?.is_active ? "الباقة الموقوفة تختفي من صفحة الاشتراك للمستخدمين الجدد. الاشتراكات القائمة والفواتير الصادرة لا تتأثر." : "الباقة المفعّلة تظهر في صفحة الاشتراك بسعرها الحالي."}
         confirmLabel={toggling?.is_active ? "إيقاف" : "تفعيل"} danger={!!toggling?.is_active}
         onConfirm={runToggle} onClose={() => setToggling(null)} />
-      </Card>
-
-
     </div>
   );
 }
@@ -134,14 +124,14 @@ function PlanEditor({ plan, onClose, onSaved }) {
 
   return (
     <Screen title={isNew ? "باقة جديدة" : `تعديل: ${plan.name}`} back="/plans" backLabel="الباقات">
-      <div className="grid gap-3">
+      <div className="grid gap-3" style={{ maxWidth: 680 }}>
         <Field label="مفتاح الباقة"
           hint={isNew ? "حروف إنجليزية صغيرة وأرقام وشرطة سفلية فقط. لا يمكن تعديله بعد الإنشاء."
                       : "غير قابل للتعديل — فواتير صادرة تشير إليه."}>
           <Input value={planKey} disabled={!isNew} onChange={(e) => setPlanKey(e.target.value)} />
         </Field>
         <Field label="الاسم"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
-        <div className="grid grid-cols-3 gap-3">
+        <div className="grid sm:grid-cols-3 gap-3">
           <Field label="السعر (ر.س)">
             <Input type="number" step="0.01" min="0" value={priceSar} onChange={(e) => setPriceSar(e.target.value)} />
           </Field>
@@ -169,22 +159,3 @@ function PlanEditor({ plan, onClose, onSaved }) {
     </Screen>
   );
 }
-
-/* ------------------------------------------------------------
-   البيانات الضريبية.
-
-   الرقم الضريبي 15 رقماً — والخادم يرفض غير ذلك. لو خُزّن رقم
-   خاطئ فكل فاتورة صادرة بعده تحمله، ولا تُصحَّح فاتورة صادرة.
-   ------------------------------------------------------------ */
-
-/* ------------------------------------------------------------
-   ⚠️ انتقلت البيانات الضريبية من هذه الصفحة إلى «الإعدادات».
-
-   كانت بطاقة داخل «الباقات»، وهو موضع غريب أصلاً — البيانات
-   الضريبية ليست باقة. والأهم أنها كانت تُرسَم لكل من يفتح الصفحة،
-   فيرى موظف الدعم بطاقة تفشل بـ403 في وجهه بلا سبب مفهوم.
-
-   ومع وجود صفحة إعدادات موحّدة، بقاؤها هنا كان سيعني شاشتين
-   تعدّلان نفس الصف — وهو نمط «مسارين لنفس العنوان» الذي كلّف هذا
-   المشروع مرتين.
-   ------------------------------------------------------------ */

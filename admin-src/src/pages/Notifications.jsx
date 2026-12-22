@@ -1,16 +1,19 @@
 import React, { useEffect, useState } from "react";
-import { Send, Ban, Eye, Plus, RefreshCw, Clock, AlertTriangle, CheckCircle2, XCircle, X } from "lucide-react";
-import { api } from "../api.js";
-import { can } from "../theme.js";
 import {
-  C, AUDIENCE_LABEL, CHANNEL_LABEL, CAMPAIGN_STATUS, DELIVERY_STATUS,
+  Send, Ban, Eye, Plus, RefreshCw, Clock, AlertTriangle, CheckCircle2, XCircle, X, Bell, Mail, Smartphone, MessageCircle, MessageSquare,
+  Megaphone, CheckCheck, CalendarClock, FilePen, UsersRound,
+} from "lucide-react";
+import { api } from "../api.js";
+import {
+  C, can, AUDIENCE_LABEL, ACCOUNT_STATUS_LABEL, CHANNEL_LABEL, CAMPAIGN_STATUS, DELIVERY_STATUS,
   fmtDateTime, toIsoWithOffset,
 } from "../theme.js";
 import {
   Card, PageTitle, Button, Badge, Field, Input, Textarea, Select, SearchBox,
-  Spinner, Empty, ErrorBar, Screen, ConfirmPrompt, Table, Td, useAsync, ToggleChip,
+  Spinner, Empty, ErrorBar, Screen, ConfirmPrompt, Table, Td, useAsync, ToggleChip, Tiles,
 } from "../ui.jsx";
 import { Link, navigate, useQueryState } from "../router.js";
+import { deliveryReason } from "../errors.js";
 import { UserLink } from "./Users.jsx";
 
 /* ============================================================
@@ -29,7 +32,6 @@ import { UserLink } from "./Users.jsx";
    التفاصيل ليكتشف أن ثلثهم لم يصله شيء.
    ============================================================ */
 
-const CHANNELS = ["in_app", "email", "push"];
 const AUDIENCES = ["all", "active_subscribers", "trial_or_free", "account_status", "selected_users", "abandoned_carts", "inactive"];
 /* KANAF-ORD-0008 §5: فئتان تسويقيتان دائماً — منع التسويق يسري عليهما في كل قناة. */
 const MARKETING_ONLY = new Set(["abandoned_carts", "inactive"]);
@@ -61,6 +63,8 @@ function CampaignList({ me, toast }) {
   const sched = useAsync(() => api.schedulerStatus(), []);
 
   const campaigns = list.data?.campaigns || [];
+  const counts = list.data?.counts || {};
+  const pick = (s) => { setStatus(s); setOffset(0); };
   const total = list.data?.total || 0;
 
   const reloadAll = () => { list.reload(); sched.reload(); };
@@ -104,27 +108,35 @@ function CampaignList({ me, toast }) {
     setSweeping(true);
     try {
       const res = await api.runSweep();
-      toast(res?.skipped === true ? "المسح يعمل الآن في مكان آخر." : `نُفِّذت ${res.swept ?? 0} حملة مجدولة.`);
+      toast(res?.skipped === true ? "الفحص يعمل الآن من طلب آخر." : res.swept ? `أُرسلت حملات مجدولة: ${res.swept}.` : "لا حملات حان موعدها.");
       reloadAll();
-    } catch (e) { toast(e?.arabic || "تعذّر المسح."); }
+    } catch (e) { toast(e?.arabic || "تعذّر الفحص."); }
     finally { setSweeping(false); }
   };
 
   return (
     <div>
       <PageTitle
-        title="الإشعارات"
-        subtitle="كل حملة تعرض ما حدث لكل مستلم فعلاً — لا رقم إجمالي بلا تفصيل."
+        title="الإشعارات والتسويق"
+        subtitle="أنشئ رسالة وأرسلها إلى الأعضاء، ثم افتح تفاصيلها لترى ما حدث لكل مستلم."
       >
         <div className="flex gap-2">
-          <Button size="sm" variant="ghost" onClick={reloadAll}>
-            <RefreshCw size={13} /> تحديث
+          <Button variant="ghost" onClick={reloadAll}>
+            <RefreshCw size={15} /> تحديث
           </Button>
           <Link to="/notifications/new">
-            <Button size="sm"><Plus size={13} /> حملة جديدة</Button>
+            <Button><Plus size={16} /> حملة جديدة</Button>
           </Link>
         </div>
       </PageTitle>
+
+      <Tiles label="تصفية الحملات" items={[
+        { key: "all", label: "كل الحملات", value: counts.all, icon: Megaphone, tone: "notifications", active: !status, onClick: () => pick("") },
+        { key: "sent", label: "أُرسلت", value: counts.sent, icon: CheckCheck, tone: "green", active: status === "sent", onClick: () => pick("sent") },
+        { key: "scheduled", label: "مجدولة", value: counts.scheduled, icon: CalendarClock, tone: "users", active: status === "scheduled", onClick: () => pick("scheduled") },
+        { key: "draft", label: "مسودات", value: counts.draft, icon: FilePen, tone: "amber", active: status === "draft", onClick: () => pick("draft") },
+        { key: "issues", label: "تعثّرت", value: counts.issues, icon: AlertTriangle, tone: "crisis", active: status === "issues", onClick: () => pick("issues") },
+      ]} />
 
       <SchedulerCard state={sched} onSweep={sweep} sweeping={sweeping} />
 
@@ -133,11 +145,12 @@ function CampaignList({ me, toast }) {
           <SearchBox value={search} onChange={(v) => { setSearch(v); setOffset(0); }} placeholder="بحث في العنوان أو النص…" />
           <Select value={status} onChange={(e) => { setStatus(e.target.value); setOffset(0); }}>
             <option value="">كل الحالات</option>
+            <option value="issues">تعثّرت</option>
             {Object.entries(CAMPAIGN_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
           </Select>
           <Select value={channel} onChange={(e) => { setChannel(e.target.value); setOffset(0); }}>
             <option value="">كل القنوات</option>
-            {CHANNELS.map((c) => <option key={c} value={c}>{CHANNEL_LABEL[c]}</option>)}
+            {ALL_CHANNELS.map((c) => <option key={c} value={c}>{CHANNEL_LABEL[c]}</option>)}
           </Select>
         </div>
 
@@ -145,7 +158,7 @@ function CampaignList({ me, toast }) {
         {list.loading ? (
           <div className="py-8 flex justify-center"><Spinner /></div>
         ) : campaigns.length === 0 ? (
-          <Empty>لا توجد حملات مطابقة.</Empty>
+          <Empty icon={Megaphone}>لا حملات هنا. ابدأ بـ«حملة جديدة».</Empty>
         ) : (
           <Table head={["العنوان", "الفئة", "القنوات", "الحالة", "المستلمون", "أُرسل / فشل", "الوقت", ""]}>
             {campaigns.map((c) => {
@@ -163,13 +176,13 @@ function CampaignList({ me, toast }) {
                   <Td>{AUDIENCE_LABEL[c.audience] || c.audience}</Td>
                   <Td>
                     <div className="flex gap-1 flex-wrap">
-                      {(c.channels || []).map((ch) => <Badge key={ch}>{CHANNEL_LABEL[ch] || ch}</Badge>)}
+                      {(c.channels || []).map((ch) => <ChannelMark key={ch} ch={ch} />)}
                     </div>
                   </Td>
                   <Td>
                     <Badge color={st.color}>{st.label}</Badge>
                     {c.last_error && (
-                      <div className="text-[10px] mt-1" style={{ color: C.crisis }}>{c.last_error}</div>
+                      <div className="text-[10px] mt-1" style={{ color: C.crisis }}>{deliveryReason(c.last_error) || <span dir="ltr">{c.last_error}</span>}</div>
                     )}
                   </Td>
                   <Td>{c.recipient_count ?? "—"}</Td>
@@ -182,7 +195,7 @@ function CampaignList({ me, toast }) {
                   </Td>
                   <Td>
                     <div style={{ color: C.textMuted }}>
-                      {c.scheduled_at ? `مجدولة: ${fmtDateTime(c.scheduled_at)}` : fmtDateTime(c.created_at)}
+                      {c.scheduled_at ? `الموعد: ${fmtDateTime(c.scheduled_at)}` : fmtDateTime(c.created_at)}
                     </div>
                     {c.finished_at && (
                       <div className="text-[10px]" style={{ color: C.textFaint }}>
@@ -220,7 +233,7 @@ function CampaignList({ me, toast }) {
 
         <div className="flex items-center justify-between mt-4 gap-2">
           <span className="text-[11px]" style={{ color: C.textFaint }}>
-            {total} حملة · تعرض {campaigns.length}
+            العدد: {total} · المعروض: {campaigns.length}
           </span>
           <div className="flex gap-2">
             <Button size="sm" variant="ghost" disabled={offset <= 0}
@@ -265,13 +278,12 @@ function SchedulerCard({ state, onSweep, sweeping }) {
             {overdue > 0 && <Badge color="amber">{overdue} متأخرة</Badge>}
           </div>
           <p className="text-[11px] mt-1.5 leading-6" style={{ color: C.textMuted }}>
-            التنفيذ يتم بمسح دوري مع حركة الطلبات، لا بمُجدول مستقل. آخر مسح:{" "}
-            {d?.lastSweepAt ? fmtDateTime(d.lastSweepAt) : "لم يُنفَّذ بعد"}
-            {d?.minIntervalMs ? ` · الحد الأدنى بين مسحين: ${Math.round(d.minIntervalMs / 1000)} ثانية` : ""}
+            يفحص الخادم المواعيد كل بضع دقائق، فقد تتأخر الرسالة قليلاً عن موعدها. آخر فحص:{" "}
+            {d?.lastSweepAt ? fmtDateTime(d.lastSweepAt) : "لم يحدث بعد منذ تشغيل الخادم"}
           </p>
         </div>
         <Button size="sm" variant="ghost" onClick={onSweep} busy={sweeping}>
-          <RefreshCw size={13} /> نفّذ المسح الآن
+          <RefreshCw size={13} /> أرسل المستحق الآن
         </Button>
       </div>
 
@@ -325,6 +337,17 @@ export function ChannelPicker({ value, onChange }) {
         <p key={ch} className="text-[11px]" style={{ color: C.textFaint }}>{CHANNEL_LABEL[ch] || ch}: {map[ch].reason}</p>
       ))}
     </div>
+  );
+}
+
+/* القناة بأيقونتها ولونها — نفسها في صفّ الحملة وفي سجل التسليم. */
+const CHANNEL_ICON = { in_app: Bell, email: Mail, push: Smartphone, whatsapp: MessageCircle, sms: MessageSquare };
+export function ChannelMark({ ch }) {
+  const Icon = CHANNEL_ICON[ch] || Bell;
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12px] font-bold whitespace-nowrap" style={{ background: `var(--ch-${ch}-soft)`, color: `var(--ch-${ch})` }}>
+      <Icon size={13} aria-hidden="true" /> {CHANNEL_LABEL[ch] || ch}
+    </span>
   );
 }
 
@@ -452,7 +475,7 @@ export function Compose({ open, onClose, onDone, initialAudience = "all", back, 
         {audience === "account_status" && (
           <Field label="حالة الحساب">
             <Select value={accountStatus} onChange={(e) => setAccountStatus(e.target.value)}>
-              {ACCOUNT_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+              {ACCOUNT_STATUSES.map((s) => <option key={s} value={s}>{ACCOUNT_STATUS_LABEL[s]}</option>)}
             </Select>
           </Field>
         )}
@@ -498,7 +521,7 @@ export function Compose({ open, onClose, onDone, initialAudience = "all", back, 
         </Field>
 
         {when === "schedule" && (
-          <Field label="وقت الإرسال" hint="التنفيذ يعتمد على المسح الدوري، فقد يتأخر دقائق عن الوقت المحدد.">
+          <Field label="وقت الإرسال" hint="قد تتأخر بضع دقائق عن الوقت المحدد.">
             <Input type="datetime-local" value={scheduledAt} onChange={(e) => setScheduledAt(e.target.value)} />
           </Field>
         )}
@@ -533,6 +556,7 @@ export function Compose({ open, onClose, onDone, initialAudience = "all", back, 
         )}
         <div className="flex gap-2">
           <Button onClick={submit} busy={busy} disabled={count === 0}>
+            {when === "now" ? <Send size={15} /> : when === "schedule" ? <CalendarClock size={15} /> : <FilePen size={15} />}
             {when === "now" ? "إرسال الآن" : when === "schedule" ? "جدولة" : "حفظ مسودة"}
           </Button>
           <Button variant="ghost" onClick={onClose} disabled={busy}>إلغاء</Button>
@@ -567,10 +591,11 @@ function CampaignDetail({ id }) {
 
   return (
     <Screen title={`تفاصيل: ${campaign.title}`} back="/notifications" backLabel="الإشعارات والتسويق">
-      <p className="text-[11px] leading-6 mb-3" style={{ color: C.textFaint }}>
-        {AUDIENCE_LABEL[campaign.audience] || campaign.audience} ·{" "}
+      <p className="flex items-center gap-2 text-[13px] leading-6 mb-3" style={{ color: C.textMuted }}>
+        <UsersRound size={16} className="shrink-0" />
+        <span>{AUDIENCE_LABEL[campaign.audience] || campaign.audience} ·{" "}
         {(campaign.channels || []).map((ch) => CHANNEL_LABEL[ch] || ch).join(" · ")} ·{" "}
-        {campaign.recipient_count ?? 0} مستلم
+        المستلمون: {campaign.recipient_count ?? 0}</span>
       </p>
 
       {summary.length > 0 && (
@@ -596,7 +621,7 @@ function CampaignDetail({ id }) {
         </Select>
         <Select value={fChannel} onChange={(e) => { setFChannel(e.target.value); setOffset(0); }}>
           <option value="">كل القنوات</option>
-          {CHANNELS.map((c) => <option key={c} value={c}>{CHANNEL_LABEL[c]}</option>)}
+          {ALL_CHANNELS.map((c) => <option key={c} value={c}>{CHANNEL_LABEL[c]}</option>)}
         </Select>
       </div>
 
@@ -615,13 +640,13 @@ function CampaignDetail({ id }) {
                   <div><UserLink id={r.user_id} name={r.user_name} /></div>
                   <div className="text-[10px]" style={{ color: C.textFaint }}>{r.user_email_masked}</div>
                 </Td>
-                <Td>{CHANNEL_LABEL[r.channel] || r.channel}</Td>
+                <Td><ChannelMark ch={r.channel} /></Td>
                 <Td><Badge color={d.color}>{d.label}</Badge></Td>
                 <Td>{r.attempts ?? 0}</Td>
                 <Td>
                   {r.error_code ? (
                     <div>
-                      <div style={{ color: r.status === "skipped" ? C.textMuted : C.crisis }}>{r.error_code}</div>
+                      <div style={{ color: r.status === "skipped" ? C.textMuted : C.crisis }}>{deliveryReason(r.error_code) || <span dir="ltr">{r.error_code}</span>}</div>
                       {r.error_detail && (
                         <div className="text-[10px]" style={{ color: C.textFaint }}>{r.error_detail}</div>
                       )}

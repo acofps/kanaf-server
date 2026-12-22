@@ -62,10 +62,15 @@ subscribersRouter.get("/subscribers", requireAdminAuth, requirePermission("subsc
        ${w.sql}
        ORDER BY s.current_period_end ASC, u.id
        LIMIT $${p.length - 1} OFFSET $${p.length}`, p);
+    // عدد كل باقة لمربعات الصفحة — بلا الفلتر المختار، فلا يتغيّر العدد باختيار مربّع.
+    const all = subscriberWhere({});
+    const { rows: byPlan } = await query(
+      `SELECT s.plan_id AS plan_key, COALESCE(MAX(sp.name), s.plan_id) AS name, MAX(sp.duration_days) AS duration_days, count(*)::int AS n
+       ${all.sql} GROUP BY s.plan_id ORDER BY n DESC, plan_key`, all.params);
     const { rows: plans } = await query(`SELECT plan_key, name, duration_days FROM subscription_plans ORDER BY display_order, plan_key`);
     res.json({
       subscribers: rows, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)),
-      filters: w.filters, definition: ACTIVE_DEFINITION,
+      byPlan, filters: w.filters, definition: ACTIVE_DEFINITION,
       options: { plans, durations: [...new Set(plans.map((x) => x.duration_days).filter(Boolean))].sort((a, b) => a - b) },
     });
   } catch (err) { return fail(res, err, "admin/subscribers", req); }

@@ -232,6 +232,14 @@ export const ERROR_AR = {
 };
 
 /** فاصل الرمز في نصّ الخطأ — يرسمه ErrorBar بخط صغير. */
+/* رموز التسليم التي يكتبها الخادم في سجل الرسائل (notifications/) — تُقرأ في «الرسائل المرسلة» وتفاصيل الحملة. */
+const DELIVERY_AR = {
+  mail_not_configured: "البريد غير مضبوط على الخادم", push_not_configured: "إشعارات الجهاز غير مضبوطة على الخادم", no_push_subscription: "العضو لم يفعّل إشعارات جهازه",
+  marketing_opt_out: "العضو أوقف الرسائل التسويقية", no_phone: "لا رقم جوال للعضو", send_error: "رفض المزوّد الإرسال أو تعذّر الوصول إليه",
+  channel_disabled: "القناة موقوفة", sms_provider_not_configured: "مزوّد الرسائل النصية غير مضبوط", whatsapp_not_configured: "واتساب غير مضبوط", unknown_channel: "قناة غير معروفة",
+};
+export const deliveryReason = (code) => DELIVERY_AR[code] || ERROR_AR[code] || null;
+
 export const CODE_MARK = " · رمز: ";
 
 /** النص العربي لردّ خطأ من الخادم. */

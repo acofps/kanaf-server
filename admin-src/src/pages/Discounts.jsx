@@ -1,11 +1,11 @@
 import React, { useState } from "react";
-import { Plus, Search } from "lucide-react";
+import { Plus, Search, TicketPercent, CircleCheck, CircleSlash, Repeat, AlertTriangle, Power } from "lucide-react";
 import { api } from "../api.js";
 import { Link, navigate, useQueryState } from "../router.js";
 import { UserLink } from "./Users.jsx";
 import { C, fmtDateTime, can, toIsoWithOffset } from "../theme.js";
 import {
-  Card, PageTitle, Button, Badge, Spinner, Empty, ErrorBar, Table, Td, Pager, Screen, Field, Input, Select, useAsync, ConfirmPrompt, ToggleChip,
+  Card, PageTitle, Button, Badge, Spinner, Empty, ErrorBar, Table, Td, Pager, Screen, Field, Input, Select, useAsync, ConfirmPrompt, ToggleChip, Tiles, IconChip, Notice,
 } from "../ui.jsx";
 
 import { discountProblems } from "../discount-rules.js";
@@ -49,34 +49,39 @@ function DiscountList({ me, toast }) {
 
   return (
     <div>
-      <PageTitle title="أكواد الخصم" subtitle="تُنشأ وتُفحص هنا. غير مربوطة بالدفع ولا بالفاتورة بعد — ربطها أمر مستقل.">
-        {canEdit && <Link to="/discounts/new"><Button size="sm"><span className="inline-flex items-center gap-1.5"><Plus size={14} /> كود جديد</span></Button></Link>}
+      <PageTitle title="أكواد الخصم" subtitle="أنشئ كوداً وافحصه. لم تُفعَّل الأكواد في صفحة الدفع بعد.">
+        {canEdit && <Link to="/discounts/new"><Button><Plus size={16} /> كود جديد</Button></Link>}
       </PageTitle>
 
-      <div className="rounded-xl px-4 py-3 mb-4 text-[12px] leading-6" style={{ background: C.amberSoft, color: C.amber }}>
-        لا يصل أي كود هنا إلى العميل ولا يُخصم من أي دفعة. الخصم يغيّر الوعاء الضريبي ويجب أن يظهر في الفاتورة بنداً ظاهراً،
-        فربطه بمسار الدفع ينتظر أمراً مستقلاً بأدلته المالية.
-      </div>
+      <Tiles items={[
+        { key: "all", label: "كل الأكواد", value: d?.counts.all, icon: TicketPercent, tone: "discounts" },
+        { key: "on", label: "فعّالة", value: d?.counts.active, icon: CircleCheck, tone: "green" },
+        { key: "off", label: "موقوفة", value: d?.counts.stopped, icon: CircleSlash, tone: "amber" },
+        { key: "used", label: "مرات الاستعمال", value: d?.counts.used, icon: Repeat, tone: "users" },
+      ]} />
+      <Notice tone="amber" icon={AlertTriangle}>
+        هذه الأكواد لا تعمل عند العميل بعد: صفحة الدفع لا تقبل كوداً، ولا يُخصم من أي فاتورة. لا تنشر كوداً لعملائك قبل ربطها بالدفع.
+      </Notice>
 
       <CheckBox plans={plans.data?.plans || []} />
 
       <Card>
         <ErrorBar error={state.error} />
         {state.loading ? <div className="py-8 flex justify-center"><Spinner /></div>
-          : rows.length === 0 ? <Empty>لا أكواد بعد.</Empty>
+          : rows.length === 0 ? <Empty icon={TicketPercent}>لا أكواد بعد.</Empty>
           : (
             <>
               <Table head={["الكود", "الخصم", "المدة", "الاستعمال", "الباقات", "الحالة", "أُنشئ", ""]}>
                 {rows.map((c) => (
                   <tr key={c.id}>
-                    <Td><code className="font-bold" dir="ltr">{c.code}</code>{c.note && <div className="text-[11px]" style={{ color: C.textFaint }}>{c.note}</div>}</Td>
+                    <Td><code className="font-bold rounded-lg px-2 py-1" dir="ltr" style={{ background: C.surfaceAlt, border: `1px dashed ${C.line}` }}>{c.code}</code>{c.note && <div className="text-[11px]" style={{ color: C.textFaint }}>{c.note}</div>}</Td>
                     <Td>{c.kind === "percent" ? `${fmt(c.value)}%` : `${fmt(c.value)} ر.س`}</Td>
-                    <Td className="text-[12px]">{c.valid_from ? fmtDateTime(c.valid_from) : "—"} ← {c.valid_until ? fmtDateTime(c.valid_until) : "مفتوح"}</Td>
+                    <Td className="text-[12px]">{!c.valid_from && !c.valid_until ? "بلا نهاية" : <>{c.valid_from && <div>من {fmtDateTime(c.valid_from)}</div>}{c.valid_until && <div>إلى {fmtDateTime(c.valid_until)}</div>}</>}</Td>
                     <Td><Link to={`/discounts/${c.id}`} className="underline-offset-2 hover:underline" style={{ color: C.teal }}>{c.used}{c.max_redemptions ? ` / ${c.max_redemptions}` : ""}</Link></Td>
-                    <Td className="text-[12px]">{c.plan_keys?.length ? c.plan_keys.join("، ") : "كل الباقات"}</Td>
+                    <Td className="text-[12px]">{c.plan_keys?.length ? c.plan_keys.map((k) => plans.data?.plans?.find((p) => p.plan_key === k)?.name || k).join("، ") : "كل الباقات"}</Td>
                     <Td><Badge color={c.is_active ? "green" : "textMuted"}>{c.is_active ? "فعّال" : "موقوف"}</Badge></Td>
                     <Td className="text-[12px]">{fmtDateTime(c.created_at)}<div style={{ color: C.textFaint }}>{c.created_by_name}</div></Td>
-                    <Td>{canEdit && <Button size="sm" variant="ghost" onClick={() => setToggle(c)}>{c.is_active ? "إيقاف" : "تفعيل"}</Button>}</Td>
+                    <Td>{canEdit && <Button size="sm" variant={c.is_active ? "warn" : "good"} onClick={() => setToggle(c)}><Power size={14} /> {c.is_active ? "إيقاف" : "تفعيل"}</Button>}</Td>
                   </tr>
                 ))}
               </Table>
@@ -103,20 +108,20 @@ function CheckBox({ plans }) {
   };
   return (
     <Card className="mb-4">
-      <p className="text-xs font-bold mb-3">فحص كود (معاينة لا تحجز استعمالاً)</p>
+      <div className="flex items-center gap-3 mb-3"><IconChip icon={Search} tone="users" size={36} /><div><p className="text-[14px] font-bold">افحص كوداً</p><p className="text-[12px]" style={{ color: C.textMuted }}>ترى السعر بعد الخصم، ولا يُحسب استعمالاً.</p></div></div>
       <div className="flex gap-2 flex-wrap items-end">
         <div className="w-48"><Field label="الكود"><Input value={code} onChange={(e) => setCode(e.target.value)} dir="ltr" /></Field></div>
         <div className="w-56"><Field label="الباقة"><Select value={plan} onChange={(e) => setPlan(e.target.value)}>
           {plans.map((p) => <option key={p.plan_key} value={p.plan_key}>{p.name}</option>)}
         </Select></Field></div>
-        <Button size="sm" onClick={run} disabled={!code.trim()}><span className="inline-flex items-center gap-1.5"><Search size={14} /> فحص</span></Button>
+        <Button onClick={run} disabled={!code.trim()}><Search size={15} /> فحص</Button>
       </div>
       <ErrorBar error={err} />
       {res && (res.valid ? (
         <div className="mt-3 text-[12px] leading-7" style={{ color: C.textMuted }}>
           <Badge color="green">صالح</Badge>{" "}
-          السعر {fmt(res.preview.priceSar)} ← الخصم {fmt(res.preview.discountSar)} ← بعده {fmt(res.preview.finalSar)} ر.س
-          · الضريبة قبل {res.preview.vatSplitBefore.vat} وبعد {res.preview.vatSplitAfter.vat} ر.س
+          السعر {fmt(res.preview.priceSar)} ر.س · الخصم {fmt(res.preview.discountSar)} ر.س · يدفع العميل <b style={{ color: C.text }}>{fmt(res.preview.finalSar)} ر.س</b>
+          · منها ضريبة {res.preview.vatSplitAfter.vat} ر.س
           <div style={{ color: C.textFaint }}>{res.preview.note}</div>
         </div>
       ) : <div className="mt-3"><Badge color="crisis">غير صالح: {REASON_LABEL[res.reason] || res.reason}</Badge></div>)}
@@ -145,7 +150,7 @@ function CreateModal({ open, plans, onClose, onDone }) {
   };
   return (
     <Screen title="كود خصم جديد" back="/discounts" backLabel="أكواد الخصم">
-      <div className="grid gap-3">
+      <div className="grid gap-3" style={{ maxWidth: 680 }}>
         <Field label="الكود" hint="حروف لاتينية وأرقام و- و_ ، من 3 إلى 32. يُحفظ بحروف كبيرة." error={problems.code}><Input value={f.code} onChange={set("code")} dir="ltr" aria-invalid={problems.code ? "true" : "false"} /></Field>
         <div className="grid grid-cols-2 gap-3">
           <Field label="النوع"><Select value={f.kind} onChange={set("kind")}><option value="percent">نسبة %</option><option value="amount">مبلغ ر.س</option></Select></Field>
@@ -181,7 +186,7 @@ function RedemptionsScreen({ id }) {
     <Screen title="استخدامات الكود" back="/discounts" backLabel="أكواد الخصم">
       <ErrorBar error={st.error} />
       {st.loading ? <div className="py-8 flex justify-center"><Spinner /></div>
-        : rows.length === 0 ? <Empty>لم يُستعمل هذا الكود بعد. الخصم غير مربوط بالدفع حتى الآن.</Empty>
+        : rows.length === 0 ? <Empty icon={Repeat}>لم يُستعمل هذا الكود بعد. صفحة الدفع لا تقبل الأكواد حتى الآن.</Empty>
         : (
           <Table head={["العميل", "البريد", "الفاتورة", "الوقت"]}>
             {rows.map((r) => (

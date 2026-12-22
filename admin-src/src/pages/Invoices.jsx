@@ -1,11 +1,11 @@
 import React, { useState } from "react";
-import { RefreshCw, AlertTriangle, Download, Eye, X } from "lucide-react";
+import { RefreshCw, AlertTriangle, Download, Eye, X, FileText, FileMinus, Hash, Coins, Landmark, Wallet } from "lucide-react";
 import { api } from "../api.js";
-import { Link, useQueryState } from "../router.js";
+import { useQueryState } from "../router.js";
 import { UserLink } from "./Users.jsx";
 import { C, can, fmtDate, fmtDateTime } from "../theme.js";
 import {
-  Card, PageTitle, Button, Badge, Spinner, Empty, ErrorBar, Table, Td, Pager, useAsync, Input, Select, SearchBox,
+  Card, PageTitle, Button, Badge, Spinner, Empty, ErrorBar, Table, Td, Pager, useAsync, Input, Select, SearchBox, Tabs, IconChip, Notice,
 } from "../ui.jsx";
 
 /* ============================================================
@@ -33,23 +33,19 @@ export default function Invoices({ me, toast, route = [] }) {
   const f = useInvoiceFilters(tab);
   return (
     <div className="grid gap-4" style={{ gridTemplateColumns: "minmax(0, 1fr)" }}>
-      <PageTitle title="الفواتير" subtitle="وثائق ضريبية — للقراءة فقط. التصحيح يكون بإشعار دائن لا بتعديل.">
+      <PageTitle title="الفواتير" subtitle="وثائق ضريبية للقراءة. الفاتورة الصادرة لا تُعدَّل، وتصحيحها يكون بإشعار دائن.">
         {can(me, "exports:billing") && (
-          <div className="flex gap-2">
+          <div className="flex gap-2 flex-wrap">
             {/* KANAF-ORD-0015 §2.7.3: الملف يحمل فلاتر الشاشة نفسها — لا ينحرف المصدَّر عن المعروض */}
-            <a href={api.exportUrl("invoices", f.serverParams)}><Button size="sm" variant="ghost"><Download size={13} /> الفواتير CSV (المعروض)</Button></a>
-            <a href={api.exportUrl("payments", { from: f.values.from, to: f.values.to })}><Button size="sm" variant="ghost"><Download size={13} /> المدفوعات CSV</Button></a>
+            <a href={api.exportUrl("invoices", f.serverParams)}><Button variant="ghost"><Download size={15} /> تصدير الفواتير المعروضة</Button></a>
+            <a href={api.exportUrl("payments", { from: f.values.from, to: f.values.to })}><Button variant="ghost"><Download size={15} /> تصدير المدفوعات</Button></a>
           </div>
         )}
       </PageTitle>
-      <div className="flex gap-1.5">
-        {[["invoices", "الفواتير"], ["credit", "الإشعارات الدائنة"]].map(([k, l]) => (
-          <Link key={k} to={k === "invoices" ? "/invoices" : "/invoices/credit"} aria-current={tab === k ? "page" : undefined} className="px-3 py-1.5 rounded-xl text-xs font-bold"
-            style={{ background: tab === k ? C.teal : C.surfaceAlt, color: tab === k ? C.onAccent : C.textMuted }}>
-            {l}
-          </Link>
-        ))}
-      </div>
+      <Tabs label="نوع الوثيقة" items={[
+        { key: "invoices", to: "/invoices", label: "الفواتير", icon: FileText, on: tab === "invoices" },
+        { key: "credit", to: "/invoices/credit", label: "الإشعارات الدائنة", icon: FileMinus, on: tab === "credit" },
+      ]} />
       <FilterBar f={f} tab={tab} />
       {tab === "invoices" ? <InvoiceList f={f} toast={toast} /> : <CreditNotes f={f} />}
     </div>
@@ -133,12 +129,15 @@ function scopeLine(v, tab, plans) {
   return parts.join(" · ");
 }
 
-function Tile({ label, value, sub, tone }) {
+function Tile({ label, value, sub, tone, icon, iconTone }) {
   return (
-    <div className="rounded-2xl px-4 py-3" style={{ background: C.surface, border: `1px solid ${C.line}` }} data-tile={label}>
-      <div className="text-[12px] font-bold mb-1" style={{ color: C.textMuted }}>{label}</div>
-      <div className="text-[20px] font-bold" style={{ color: tone || C.text }}>{value}</div>
-      {sub && <div className="text-[11px] mt-0.5" style={{ color: C.textFaint }}>{sub}</div>}
+    <div className="tile" data-tile={label}>
+      <IconChip icon={icon} tone={iconTone} size={42} />
+      <div className="min-w-0">
+        <div className="text-[12px] font-bold" style={{ color: C.textMuted }}>{label}</div>
+        <div className="text-[19px] font-bold leading-7" style={{ color: tone || C.text }}>{value}</div>
+        {sub && <div className="text-[11px]" style={{ color: C.textFaint }}>{sub}</div>}
+      </div>
     </div>
   );
 }
@@ -148,12 +147,12 @@ function SummaryHeader({ s, tab, values, kind }) {
   if (!s) return null;
   return (
     <section aria-label="ملخص النطاق المعروض" className="grid gap-2">
-      <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))" }}>
-        <Tile label={kind === "credit" ? "عدد الإشعارات الدائنة" : "عدد الفواتير"} value={s.count} />
-        <Tile label={kind === "credit" ? "المردود قبل الضريبة" : "الإيراد قبل الضريبة"} value={sar(s.subtotal)}
+      <div className="grid gap-3" style={{ gridTemplateColumns: "repeat(auto-fit, minmax(215px, 1fr))" }}>
+        <Tile label={kind === "credit" ? "عدد الإشعارات الدائنة" : "عدد الفواتير"} value={s.count} icon={Hash} iconTone="users" />
+        <Tile label={kind === "credit" ? "المردود قبل الضريبة" : "الإيراد قبل الضريبة"} value={sar(s.subtotal)} icon={Coins} iconTone="carts"
           sub={kind === "credit" ? null : "دخل المنشأة"} />
-        <Tile label="ضريبة القيمة المضافة" value={sar(s.vat)} sub={kind === "credit" ? "ضريبة مُعادة" : "محصَّلة للدولة لا دخل"} />
-        <Tile label={kind === "credit" ? "إجمالي المردود بعد الضريبة" : "الإجمالي المحصَّل بعد الضريبة"} value={sar(s.total)} tone={kind === "credit" ? C.amber : C.green} />
+        <Tile label="ضريبة القيمة المضافة" value={sar(s.vat)} icon={Landmark} iconTone="invoices" sub={kind === "credit" ? "ضريبة مُعادة" : "محصَّلة للدولة لا دخل"} />
+        <Tile label={kind === "credit" ? "إجمالي المردود بعد الضريبة" : "الإجمالي المحصَّل بعد الضريبة"} value={sar(s.total)} icon={Wallet} iconTone={kind === "credit" ? "amber" : "green"} tone={kind === "credit" ? C.amber : C.green} />
       </div>
       <p className="text-[12px] leading-6" style={{ color: C.textMuted }} data-scope>
         محسوبة على: {scopeLine(values, tab, plans.data?.plans)}.
@@ -208,18 +207,15 @@ function InvoiceList({ f, toast }) {
     <>
       <SummaryHeader s={state.data?.summary} tab="invoices" values={f.values} />
       {needs > 0 && (
-        <div className="rounded-xl px-3 py-2.5 flex items-start gap-2" style={{ background: C.amberSoft }}>
-          <AlertTriangle size={14} color={C.amber} className="mt-0.5 shrink-0" />
-          <span className="text-xs leading-6" style={{ color: C.amber }}>
-            {needs} فاتورة مدفوعة بلا رقم ضريبي — كل واحدة منها التزام نظامي مفتوح.
-          </span>
-        </div>
+        <Notice tone="amber" icon={AlertTriangle} className="">
+          فواتير مدفوعة لم يصدر رقمها الضريبي: {needs}. اضغط «إصدار الرقم» بجانب كل واحدة، فإصداره واجب نظاماً.
+        </Notice>
       )}
       <ErrorBar error={state.error} />
       {state.loading ? (
         <div className="py-8 flex justify-center"><Spinner /></div>
       ) : rows.length === 0 ? (
-        <Empty>لا فواتير في هذا النطاق.</Empty>
+        <div className="panel"><Empty icon={FileText}>لا فواتير بهذا الاختيار.</Empty></div>
       ) : (
         <div>
           <Table caption="الفواتير في النطاق المعروض" minWidth={900}
@@ -274,7 +270,7 @@ function CreditNotes({ f }) {
       {state.loading ? (
         <div className="py-8 flex justify-center"><Spinner /></div>
       ) : rows.length === 0 ? (
-        <Empty>لا إشعارات دائنة في هذا النطاق.</Empty>
+        <div className="panel"><Empty icon={FileMinus}>لا إشعارات دائنة بهذا الاختيار.</Empty></div>
       ) : (
         <div>
           <Table caption="الإشعارات الدائنة في النطاق المعروض" minWidth={860}

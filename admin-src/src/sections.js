@@ -1,6 +1,7 @@
 import {
   LayoutDashboard, Users as UsersIcon, Mail, BookOpen, Bell, CreditCard,
   FileText, UserCog, ScrollText, SlidersHorizontal, History, Wallet, Send, ShoppingCart, TicketPercent, Plug, BadgeCheck, Bug, UserMinus, LayoutTemplate, Flag,
+  BarChart3, Undo2, Webhook, ShieldQuestion, ShieldCheck,
 } from "lucide-react";
 
 /* سجلّ الأقسام: المفتاح والاسم والأيقونة والصلاحيات في موضع واحد. تقرؤه القائمة الجانبية (App.jsx)
@@ -8,13 +9,13 @@ import {
 
 /* تبويبات «المالية» — كل تبويب بصلاحيته، وأيّ واحدة منها تفتح القسم. */
 export const BILLING_TABS = [
-  { key: "kpis", label: "المؤشرات", perm: "reports:view_kpis" },
-  { key: "subscriptions", label: "الاشتراكات", perm: "subscriptions:view" },
-  { key: "payments", label: "المدفوعات", perm: "payments:view" },
-  { key: "refunds", label: "الاستردادات", perm: "refunds:view" },
-  { key: "events", label: "أحداث الدفع", perm: "webhooks:view" },
-  { key: "holds", label: "أحداث الدفع المحجوزة", perm: "payments:view" },
-  { key: "integrity", label: "تكامل البيانات", perm: "reports:view_integrity" },
+  { key: "kpis", icon: BarChart3, label: "المؤشرات", perm: "reports:view_kpis" },
+  { key: "subscriptions", icon: BadgeCheck, label: "الاشتراكات", perm: "subscriptions:view" },
+  { key: "payments", icon: CreditCard, label: "المدفوعات", perm: "payments:view" },
+  { key: "refunds", icon: Undo2, label: "الاستردادات", perm: "refunds:view" },
+  { key: "events", icon: Webhook, label: "أحداث الدفع", perm: "webhooks:view" },
+  { key: "holds", icon: ShieldQuestion, label: "أحداث محجوزة", perm: "payments:view" },
+  { key: "integrity", icon: ShieldCheck, label: "سلامة البيانات", perm: "reports:view_integrity" },
 ];
 const BILLING_PERMS = BILLING_TABS.map((t) => t.perm);
 

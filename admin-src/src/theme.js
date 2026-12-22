@@ -113,7 +113,7 @@ export const CONTENT_TYPE_LABEL = {
   journey: "رحلة",
   overlay: "نسخة سياقية",
   notebook: "دفتر",
-  cbt_tool: "أداة تنفس بحرية",
+  cbt_tool: "أداة",
   library_article: "مقالة مكتبة",
 };
 
@@ -121,7 +121,7 @@ export const REVIEW_LABEL = {
   review_required: "قيد المراجعة",
   approved: "معتمد",
   rejected: "مرفوض",
-  retired: "متقاعد",
+  retired: "مسحوب",
 };
 
 export const AUDIENCE_LABEL = {
@@ -133,6 +133,8 @@ export const AUDIENCE_LABEL = {
   abandoned_carts: "أصحاب سلات متروكة",
   inactive: "مَن لم يدخل منذ مدة",
 };
+
+export const ACCOUNT_STATUS_LABEL = { active: "نشط", suspended: "موقوف", pending_verification: "لم يفعّل حسابه" };
 
 export const CHANNEL_LABEL = { in_app: "داخل التطبيق", email: "بريد", push: "إشعار جهاز", whatsapp: "واتساب", sms: "رسالة نصية" };
 

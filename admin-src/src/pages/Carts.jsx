@@ -1,8 +1,8 @@
-import React, { useState } from "react";
-import { Megaphone } from "lucide-react";
+import React from "react";
+import { Megaphone, ShoppingCart, UsersRound, Wallet, CheckCheck } from "lucide-react";
 import { api } from "../api.js";
-import { C, fmtDateTime, can } from "../theme.js";
-import { Card, PageTitle, Button, Badge, Spinner, Empty, ErrorBar, Table, Td, Pager, useAsync } from "../ui.jsx";
+import { C, fmtDateTime, fmtAgo, can } from "../theme.js";
+import { Card, PageTitle, Button, Badge, Spinner, Empty, ErrorBar, Table, Td, Pager, Tiles, useAsync } from "../ui.jsx";
 import { Compose } from "./Notifications.jsx";
 import { UserLink } from "./Users.jsx";
 import { Link, navigate, useQueryState } from "../router.js";
@@ -17,8 +17,6 @@ import { Link, navigate, useQueryState } from "../router.js";
    الاستهداف بزر واحد يفتح نموذج الحملة نفسه (صفحة الإشعارات) بفئة
    «أصحاب سلات متروكة» — نفس مسار التسليم ونفس احترام منع التسويق.
    ============================================================ */
-
-const ago = (m) => (m < 60 ? `${m} دقيقة` : m < 1440 ? `${Math.floor(m / 60)} ساعة` : `${Math.floor(m / 1440)} يوم`);
 
 export default function Carts({ me, toast, route = [] }) {
   /* KANAF-ORD-0013 §3.2: نموذج الحملة صفحة لا نافذة */
@@ -43,31 +41,28 @@ function CartList({ me }) {
       <PageTitle title="السلات المتروكة" subtitle={`فاتورة طُلب دفعها ولم تُدفع بعد ${d?.afterMinutes ?? 20} دقيقة. تُحسب عند فتح الصفحة.`}>
         {can(me, "notifications:create") && (
           <Link to="/carts/campaign">
-            <Button size="sm">
-              <span className="inline-flex items-center gap-1.5"><Megaphone size={14} strokeWidth={1.75} /> حملة لأصحاب السلات</span>
+            <Button>
+              <Megaphone size={16} /> راسل أصحاب السلات
             </Button>
           </Link>
         )}
       </PageTitle>
 
-      {d && (
-        <div className="grid gap-3 sm:grid-cols-3 mb-4">
-          <Card><p className="text-[11px]" style={{ color: C.textMuted }}>عملاء لم يكملوا الدفع</p><p className="text-xl font-bold mt-1">{d.summary.openCustomers}</p></Card>
-          <Card><p className="text-[11px]" style={{ color: C.textMuted }}>قيمة الفواتير المفتوحة</p><p className="text-xl font-bold mt-1">{d.summary.openValueSar.toLocaleString("en-US", { maximumFractionDigits: 2 })} ر.س</p></Card>
-          <Card><p className="text-[11px]" style={{ color: C.textMuted }}>اشتروا لاحقاً بفاتورة أخرى</p><p className="text-xl font-bold mt-1">{d.summary.purchasedLater}</p></Card>
-        </div>
-      )}
-
+      <Tiles items={[
+        { key: "open", label: "لم يكملوا الدفع", value: d?.summary.openCustomers, icon: UsersRound, tone: "amber" },
+        { key: "value", label: "قيمة ما لم يُدفع (ر.س)", value: d?.summary.openValueSar.toLocaleString("en-US", { maximumFractionDigits: 2 }), icon: Wallet, tone: "carts" },
+        !hidePurchased && { key: "later", label: "اشتروا لاحقاً", value: d?.summary.purchasedLater, icon: CheckCheck, tone: "green" },
+      ]} />
       <Card>
-        <label className="flex items-center gap-2 text-xs mb-4" style={{ color: C.textMuted }}>
+        <label className="flex items-center gap-2 text-[13px] mb-4"  style={{ color: C.textMuted }}>
           <input type="checkbox" checked={hidePurchased} onChange={(e) => { setHidePurchased(e.target.checked); setPage(1); }} />
-          إخفاء من اشترى لاحقاً (لا يُطارَد من اشترى)
+          إخفاء من اشترى لاحقاً
         </label>
         <ErrorBar error={state.error} />
         {state.loading ? (
           <div className="py-8 flex justify-center"><Spinner /></div>
         ) : rows.length === 0 ? (
-          <Empty>لا سلات متروكة الآن.</Empty>
+          <Empty icon={ShoppingCart}>لا سلات متروكة الآن. كل من طلب الدفع أكمله.</Empty>
         ) : (
           <>
             <Table head={["العميل", "الباقة", "المبلغ", "أُنشئت", "مضى", "اشترى لاحقاً", "التسويق"]}>
@@ -80,7 +75,7 @@ function CartList({ me }) {
                   <Td>{r.planName || r.planKey}</Td>
                   <Td>{r.amountSar.toLocaleString("en-US", { maximumFractionDigits: 2 })} ر.س</Td>
                   <Td>{fmtDateTime(r.createdAt)}</Td>
-                  <Td>{ago(r.minutesSince)}</Td>
+                  <Td>{fmtAgo(r.createdAt)}</Td>
                   <Td>{r.purchasedLater ? <Badge color="green">اشترى</Badge> : <Badge color="textMuted">لا</Badge>}</Td>
                   <Td>{r.marketingOptOut ? <Badge color="textMuted">أوقف التسويق</Badge> : "—"}</Td>
                 </tr>
