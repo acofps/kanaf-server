@@ -1,7 +1,8 @@
 import React, { createContext, useContext, useEffect, useState } from "react";
-import { Loader2, X, AlertTriangle, Search, ArrowRight, Check } from "lucide-react";
-import { C } from "./theme.js";
-import { Link } from "./router.js";
+import { Loader2, X, AlertTriangle, Search, ArrowRight, Check, Inbox } from "lucide-react";
+import { C, sectionTone } from "./theme.js";
+import { Link, useSegments } from "./router.js";
+import { SECTIONS } from "./sections.js";
 import { splitCode } from "./errors.js";
 
 /* ============================================================
@@ -20,12 +21,30 @@ export function Card({ children, className = "", style = {} }) {
   );
 }
 
+/* أيقونة القسم الحالي بلونه — من سجلّ الأقسام (sections.js) لا من كل صفحة. */
+export function SectionIcon({ size = 44 }) {
+  const key = useSegments()[0] || "overview";
+  const s = SECTIONS.find((x) => x.key === key);
+  if (!s) return null;
+  const tone = sectionTone(key);
+  const Icon = s.icon;
+  return (
+    <span aria-hidden="true" className="inline-flex items-center justify-center shrink-0"
+      style={{ width: size, height: size, borderRadius: size * 0.32, background: tone.soft }}>
+      <Icon size={size * 0.48} strokeWidth={1.9} color={tone.fg} />
+    </span>
+  );
+}
+
 export function PageTitle({ title, subtitle, children }) {
   return (
-    <div className="flex items-start justify-between gap-3 flex-wrap mb-4">
-      <div>
-        <h2 className="text-lg font-bold" style={{ color: C.text }}>{title}</h2>
-        {subtitle && <p className="text-xs mt-1 leading-6" style={{ color: C.textMuted }}>{subtitle}</p>}
+    <div className="flex items-start justify-between gap-3 flex-wrap mb-5">
+      <div className="flex items-start gap-3 min-w-0" style={{ flex: "1 1 280px" }}>
+        <SectionIcon />
+        <div className="min-w-0">
+          <h2 className="text-xl font-bold leading-snug" style={{ color: C.text }}>{title}</h2>
+          {subtitle && <p className="text-xs mt-0.5 leading-6" style={{ color: C.textMuted }}>{subtitle}</p>}
+        </div>
       </div>
       {children}
     </div>
@@ -121,8 +140,48 @@ export function Spinner() {
   return <Loader2 className="animate-spin" size={18} color={C.teal} />;
 }
 
-export function Empty({ children }) {
-  return <p className="text-xs py-6 text-center" style={{ color: C.textFaint }}>{children}</p>;
+export function Empty({ children, icon: Icon = Inbox }) {
+  return (
+    <div className="py-10 flex flex-col items-center gap-3 text-center">
+      <span aria-hidden="true" className="inline-flex items-center justify-center rounded-2xl" style={{ width: 48, height: 48, background: C.surfaceAlt }}>
+        <Icon size={22} strokeWidth={1.6} color={C.textFaint} />
+      </span>
+      <p className="text-[13px] leading-6" style={{ color: C.textMuted, maxWidth: 460 }}>{children}</p>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------
+   مربعات الأعداد — KANAF-ORD-0053. عدد وأيقونة بلون معناه، والضغط يصفّي القائمة تحتها.
+   items: [{ key, label, value, icon, tone, hint, active, onClick }]. بلا onClick: عرض فقط.
+   tone: مفتاح قسم (sectionTone) أو green | amber | crisis | accent.
+   ------------------------------------------------------------ */
+const TILE_TONE = {
+  green: { fg: C.green, soft: C.greenSoft }, amber: { fg: C.amber, soft: C.amberSoft },
+  crisis: { fg: C.crisis, soft: C.crisisSoft }, accent: { fg: C.teal, soft: C.tealSoft },
+};
+export const toneOf = (tone) => TILE_TONE[tone] || sectionTone(tone || "overview");
+export function Tiles({ items, label }) {
+  return (
+    <div className="tiles mb-4" role={label ? "group" : undefined} aria-label={label}>
+      {items.filter(Boolean).map(({ key, label: l, value, icon: Icon, tone, hint, active, onClick }) => {
+        const t = toneOf(tone);
+        const inner = (
+          <>
+            <span aria-hidden="true" className="tile-ic" style={{ background: t.soft }}><Icon size={19} strokeWidth={1.8} color={t.fg} /></span>
+            <span className="min-w-0 text-right">
+              <b className="block text-[22px] leading-tight" style={{ color: C.text }}>{value ?? "…"}</b>
+              <span className="block text-[12px] leading-5" style={{ color: C.textMuted }}>{l}</span>
+              {hint && <span className="block text-[11px] leading-5" style={{ color: C.textFaint }}>{hint}</span>}
+            </span>
+          </>
+        );
+        return onClick
+          ? <button key={key} type="button" className="tile" aria-pressed={active ? "true" : "false"} onClick={onClick} style={active ? { borderColor: t.fg, boxShadow: `inset 0 0 0 1px ${t.fg}` } : undefined}>{inner}</button>
+          : <div key={key} className="tile">{inner}</div>;
+      })}
+    </div>
+  );
 }
 
 export function ErrorBar({ error, onClose }) {

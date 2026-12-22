@@ -1,10 +1,14 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Eye, EyeOff, Ban, RotateCcw, ShieldAlert, ScrollText, CreditCard, Download, User as UserIcon, Bell, Compass, Mail, Smartphone, MessageCircle, MessageSquare, ExternalLink, X, KeyRound, Wand2, CheckCircle2, AlertTriangle } from "lucide-react";
+import {
+  Eye, EyeOff, Ban, RotateCcw, CreditCard, Download, Bell, Mail, Smartphone, MessageCircle, MessageSquare, ExternalLink, X, KeyRound, Wand2,
+  CheckCircle2, AlertTriangle, UsersRound, Crown, UserPlus, MailWarning, User as UserIcon, Pencil, History, Phone, Globe, Cake, UserCheck, MailCheck,
+  CalendarPlus, LogIn, ShieldAlert, Lock, Megaphone, CalendarClock, ShieldCheck, Copy, Activity,
+} from "lucide-react";
 import { api } from "../api.js";
-import { C, can, fmtDate, fmtDateTime } from "../theme.js";
+import { C, can, fmtDate, fmtDateTime, sectionTone } from "../theme.js";
 import {
   Card, PageTitle, Button, Badge, Field, Input, Select, SearchBox, Spinner, Empty,
-  ErrorBar, Screen, ConfirmPrompt, Table, Tr, Td, Pager, useAsync, ValueDiff,
+  ErrorBar, Screen, ConfirmPrompt, Table, Tr, Td, Pager, useAsync, ValueDiff, Tiles,
 } from "../ui.jsx";
 import { Link, useQueryState, navigate, href } from "../router.js";
 import { Compose } from "./Notifications.jsx";
@@ -15,48 +19,9 @@ import { DocActions, STATUS as INVOICE_STATUS } from "./Invoices.jsx";
 
    الحد الفاصل في هذه الشاشة ليس ما يظهر، بل ما لا يظهر:
    نص اليومية، وإجابات المقاييس التفصيلية، ومحتوى الدفاتر
-   وجلسات تنفس بحرية — كلها **لا تصل إلى المتصفح أصلاً**، لأن إخفاءها
-   في الواجهة يبقى كشفاً في الشبكة.
-
-   وما يظهر منها (درجات المتابعة) يمر بتأكيد بنقرة، ويُكتب في سجل
-   تدقيق غير قابل للتعديل **قبل** تنفيذ القراءة.
+   وجلسات تنفس بحرية ودرجات المتابعة اليومية ونتائج المقاييس — كلها
+   **لا تصل إلى المتصفح أصلاً**، ولا مسار إداري يقرؤها (قرار المالك 2026-12-22).
    ============================================================ */
-
-/* ------------------------------------------------------------
-   صورة المستخدم.
-
-   العنوان مبنيّ هنا لا في api.js عمداً: هذه ليست نداء fetch بل
-   src لوسم img. واللوحة تُخدَم من **نفس أصل** الخادم (السبب مكتوب
-   في رأس api.js)، فكوكي الجلسة يُرسل مع طلب الصورة تلقائياً بلا
-   أي ترويسة يدوية.
-
-   وعند غياب الصورة يردّ الخادم 404 نظيفة، فنرسم البديل بدل صورة
-   مكسورة — والمرحلة تطلب ذلك نصّاً. onError هو ما يلتقط ذلك:
-   الطلب لا يمكن قراءة حالته من وسم img.
-   ------------------------------------------------------------ */
-function Avatar({ id, name, size = 28, hasPhoto = true }) {
-  const [failed, setFailed] = useState(false);
-  const initial = (name || "").trim().charAt(0) || "؟";
-  const box = {
-    width: size, height: size, borderRadius: "50%",
-    background: C.surfaceAlt, color: C.textMuted,
-    display: "flex", alignItems: "center", justifyContent: "center",
-    overflow: "hidden", flexShrink: 0,
-    fontSize: Math.round(size * 0.42), fontWeight: 700,
-  };
-  if (!hasPhoto || failed) return <div style={box}>{initial}</div>;
-  return (
-    <div style={box}>
-      <img
-        src={`/admin/users/${id}/avatar`}
-        alt=""
-        width={size} height={size}
-        style={{ width: "100%", height: "100%", objectFit: "cover" }}
-        onError={() => setFailed(true)}
-      />
-    </div>
-  );
-}
 
 /* أسماء الدول من الخادم لا من قائمة في اللوحة.
 
@@ -126,13 +91,13 @@ const chFill = (ch, off) => off
 
 /* لون الصورة الرمزية ثابت للاسم نفسه (لا عشوائي بين التحديثات). */
 const AVATAR_TONES = ["var(--ch-email)", "var(--ch-push)", "var(--ch-sms)", "var(--ch-in_app)", "var(--sec-content)", "var(--sec-discounts)"];
-function InitialAvatar({ id, name, hasPhoto }) {
+function InitialAvatar({ id, name, hasPhoto, size = 40 }) {
   const [failed, setFailed] = useState(false);
   const tone = AVATAR_TONES[[...String(id || name || "")].reduce((a, c) => (a + c.charCodeAt(0)) % 997, 0) % AVATAR_TONES.length];
-  const box = { width: 40, height: 40, borderRadius: 12, flex: "0 0 auto", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center",
-    background: tone, color: "var(--surface)", fontWeight: 700, fontSize: 16 };
+  const box = { width: size, height: size, borderRadius: size * 0.3, flex: "0 0 auto", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center",
+    background: tone, color: "var(--surface)", fontWeight: 700, fontSize: size * 0.4 };
   if (hasPhoto && !failed) {
-    return <div style={box}><img src={`/admin/users/${id}/avatar`} alt="" width={40} height={40} style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={() => setFailed(true)} /></div>;
+    return <div style={box}><img src={`/admin/users/${id}/avatar`} alt="" width={size} height={size} style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={() => setFailed(true)} /></div>;
   }
   return <div style={box} aria-hidden="true">{(name || "").trim().charAt(0) || "؟"}</div>;
 }
@@ -171,6 +136,7 @@ function UsersList({ me }) {
 
   const rows = state.data?.users || [];
   const total = state.data?.total;
+  const groups = state.data?.groups;
   const canSend = can(me, "notifications:send");
   const filtered = search || status !== "all" || subscription !== "all";
   const filters = { q: search, status, sub: subscription };
@@ -195,8 +161,6 @@ function UsersList({ me }) {
     <div className="grid gap-5" style={{ gridTemplateColumns: "minmax(0, 1fr)" }}>
       <PageTitle title="المستخدمون" subtitle="البحث يقبل الاسم أو البريد أو معرّف المستخدم كاملاً.">
         <div className="flex gap-2.5 items-center flex-wrap">
-          <Stat value={total} label={filtered ? "عضواً بالفلتر" : "عضواً"} />
-          <Stat value={state.data?.activeTotal} label="مشترك فعّال" tone={C.green} />
           {/* الرابط يحمل **نفس** معاملات الشاشة، فالملف يطابق ما تراه بالضبط. */}
           {can(me, "exports:users") && (
             <a href={api.exportUrl("users", { search, status, subscription })} className="kt-act inline-flex items-center gap-1.5 rounded-xl px-4 text-[13px] font-bold"
@@ -206,6 +170,18 @@ function UsersList({ me }) {
           )}
         </div>
       </PageTitle>
+
+      {/* KANAF-ORD-0053 §1: كل عضو في مربع واحد، فمجموعها الإجمالي. الضغط يطبّق الفلتر، والمراسلة تتبعه. */}
+      <Tiles label="مجموعات الأعضاء" items={[
+        ["all", "كل الأعضاء", groups?.all, UsersRound, "users", "all", "all"],
+        ["subscribers", "المشتركون", groups?.subscribers, Crown, "green", "active", "active"],
+        ["non_subscribers", "غير المشتركين", groups?.non_subscribers, UserPlus, "accent", "active", "none"],
+        ["unverified", "لم يفعّلوا حسابهم", groups?.unverified, MailWarning, "amber", "pending_verification", "all"],
+        ["suspended", "الموقوفون", groups?.suspended, Ban, "crisis", "suspended", "all"],
+      ].map(([key, label, value, icon, tone, st, sb]) => ({
+        key, label, value, icon, tone, active: status === st && subscription === sb,
+        onClick: () => { setStatus(st); setSubscription(sb); setPage(1); },
+      }))} />
 
       {canSend && (
         <section aria-labelledby="bulk-h" className="rounded-2xl px-5 py-4 flex flex-wrap gap-4 items-center justify-between"
@@ -339,15 +315,6 @@ function UsersList({ me }) {
   );
 }
 
-function Stat({ value, label, tone }) {
-  return (
-    <div className="rounded-xl px-4 py-2 text-center" style={{ background: C.surface, border: `1px solid ${C.line}`, minWidth: 76 }}>
-      <div className="text-[20px] font-bold leading-tight" style={{ color: tone || C.text }}>{value ?? "…"}</div>
-      <div className="text-[11px]" style={{ color: C.textMuted }}>{label}</div>
-    </div>
-  );
-}
-
 /* مراسلة جماعية: المستلمون مجمَّدون — المحدَّدون كما اختيروا، أو المعروض كله بفلاتره من الخادم. */
 function BulkMessage({ toast }) {
   const qs = new URLSearchParams(window.location.search);
@@ -382,11 +349,53 @@ function BulkMessage({ toast }) {
    العنوان ملاصق لقيمته (16 بكسلاً)، والبطاقة لا تتجاوز 720، والسطور
    متناوبة؛ وعلى الجوال يُرصّ العنوان فوق قيمته. الحقول وقيمها كما هي.
    ------------------------------------------------------------ */
-function Row({ label, children }) {
+function Row({ label, children, icon: Icon, tone }) {
+  const t = Icon ? sectionTone(tone || "users") : null;
   return (
     <div className="kv-row">
-      <dt>{label}</dt>
-      <dd>{children ?? "—"}</dd>
+      <dt>{Icon && <span aria-hidden="true" className="inline-flex items-center justify-center rounded-lg shrink-0" style={{ width: 28, height: 28, background: t.soft }}><Icon size={15} strokeWidth={1.9} color={t.fg} /></span>}{label}</dt>
+      <dd>{children || children === 0 ? children : <span style={{ color: C.textFaint }}>—</span>}</dd>
+    </div>
+  );
+}
+
+/** بطاقة حقول معنونة بأيقونة. */
+function Info({ title, icon: Icon, tone, children }) {
+  const t = sectionTone(tone);
+  return (
+    <section className="info">
+      <h3><Icon size={18} strokeWidth={1.9} color={t.fg} aria-hidden="true" /> {title}</h3>
+      <dl className="kv">{children}</dl>
+    </section>
+  );
+}
+
+/* رأس الملف: من هو، وحالتاه — في كل الأقسام. */
+function MemberHeader({ u }) {
+  const a = ACCOUNT_STATUS[u.account_status] || { label: u.account_status, color: "textMuted" };
+  return (
+    <div className="flex items-center gap-4 mb-5 flex-wrap">
+      <ProfilePhoto id={u.id} name={u.name} hasPhoto={u.has_photo === true} />
+      <div className="min-w-0">
+        <div className="text-lg font-bold leading-snug" style={{ color: C.text }}>{u.name || "بلا اسم"}</div>
+        <div dir="ltr" className="text-[13px] text-right" style={{ color: C.textMuted, overflowWrap: "anywhere" }}>{u.email}</div>
+        <div className="flex gap-2 mt-2 flex-wrap">
+          <Pill tone={a.color === "textFaint" ? "textMuted" : a.color} dot>الحساب: {a.label}</Pill>
+          {u.subscription_status
+            ? <Pill tone={SUB_TONE[u.subscription_status] === "green" ? "accent" : SUB_TONE[u.subscription_status] || "textMuted"}>{u.subscription_plan_name || u.subscription_plan} · {SUB_LABEL[u.subscription_status] || u.subscription_status}</Pill>
+            : <Pill>بلا اشتراك</Pill>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function MemberId({ id, toast }) {
+  const copy = async () => { try { await navigator.clipboard.writeText(id); toast("نُسخ معرّف العضو."); } catch { toast("تعذّر النسخ — حدّد المعرّف وانسخه يدوياً."); } };
+  return (
+    <div className="flex items-center gap-2 mt-4 text-[11px] flex-wrap" style={{ color: C.textFaint }}>
+      معرّف العضو <code dir="ltr" style={{ overflowWrap: "anywhere" }}>{id}</code>
+      <button type="button" onClick={copy} aria-label="نسخ معرّف العضو" title="نسخ" className="inline-flex items-center justify-center rounded-lg" style={{ background: C.surfaceAlt }}><Copy size={14} color={C.textMuted} /></button>
     </div>
   );
 }
@@ -411,7 +420,7 @@ function ProfilePhoto({ id, name, hasPhoto }) {
     window.addEventListener("keydown", h);
     return () => window.removeEventListener("keydown", h);
   }, [open]);
-  if (!hasPhoto || failed) return <Avatar id={id} name={name} size={56} hasPhoto={false} />;
+  if (!hasPhoto || failed) return <InitialAvatar id={id} name={name} size={56} hasPhoto={false} />;
   const label = `تكبير صورة ${name || "العميل"}`;
   return (
     <>
@@ -446,11 +455,8 @@ function UserDetail({ id, tab, me, toast }) {
 
   const u = state.data;
   const countryName = useCountryNames();
-  /* ثلاث صلاحيات مستقلة لا شرط واحد: كان `isAdmin` يحكم الثلاثة
-     معاً، والمحاسب يحتاج المالي ولا يجوز أن يرى المتابعة اليومية.
-     الخادم يفصلها أصلاً، والشاشة تتبعه. */
+  /* صلاحيات مستقلة لا شرط واحد: الخادم يفصلها، والشاشة تتبعه. */
   const canBilling = can(me, "billing:view_user");
-  const canSensitive = can(me, "users:view_sensitive");
   const canActions = can(me, "users:view_actions");
   const canSuspend = can(me, "users:suspend");
 
@@ -478,114 +484,66 @@ function UserDetail({ id, tab, me, toast }) {
         <ErrorBar error={state.error} />
       ) : (
         <>
-          <div className="flex gap-1.5 mb-4 flex-wrap">
+          <MemberHeader u={u} />
+          <nav className="flex gap-2 mb-5 flex-wrap" aria-label="أقسام ملف العضو">
             {[
-              ["profile", "الملف", true],
-              ["edit", "تعديل", can(me, "users:edit")],
-              ["message", "مراسلة", can(me, "notifications:create") && can(me, "notifications:send")],
-              ["billing", "الاشتراك", canBilling],
-              ["sensitive", "المتابعة اليومية", canSensitive],
-              ["actions", "سجل الإجراءات", canActions],
-            ].filter(([, , show]) => show).map(([k, label]) => (
+              ["profile", "الملف", true, UserIcon],
+              ["edit", "تعديل", can(me, "users:edit"), Pencil],
+              ["message", "مراسلة", can(me, "notifications:create") && can(me, "notifications:send"), Mail],
+              ["billing", "الاشتراك", canBilling, CreditCard],
+              ["actions", "سجل الإجراءات", canActions, History],
+            ].filter(([, , show]) => show).map(([k, label, , Icon]) => (
               <Link key={k} to={`/users/${id}${k === "profile" ? "" : `/${k}`}`} replace
-                aria-current={tab === k ? "page" : undefined}
-                className="u-tab px-3 py-1.5 rounded-xl text-xs font-bold"
-                style={{
-                  background: tab === k ? C.tealSoft : C.surfaceAlt,
-                  color: tab === k ? C.teal : C.textMuted,
-                }}>
-                {label}
+                aria-current={tab === k ? "page" : undefined} className="u-tab seg-tab">
+                <Icon size={16} aria-hidden="true" /> {label}
               </Link>
             ))}
-          </div>
+          </nav>
 
           {tab === "profile" && (
             <div>
-              <div className="flex items-center gap-3 pb-3">
-                <ProfilePhoto id={u.id} name={u.name} hasPhoto={u.has_photo === true} />
-                <div>
-                  <div className="text-sm font-bold" style={{ color: C.text }}>{u.name || "—"}</div>
-                  <div className="text-[11px]" style={{ color: C.textFaint }}>
-                    {u.has_photo ? "صورة محفوظة من التطبيق" : "لا صورة — يُعرض الحرف الأول"}
-                  </div>
-                </div>
-              </div>
+              <div className="info-grid">
+                <Info title="البيانات الشخصية" icon={UserIcon} tone="users">
+                  <Row icon={Mail} tone="messages" label="البريد"><span dir="ltr">{u.email}</span></Row>
+                  {/* الجوال والدولة للمالك وحده: الخادم لا يرسل الحقلين لمن لا يملك users:view_contact —
+                      فغيابهما من الحمولة هو الحارس، لا هذا الشرط. */}
+                  {"phone" in u && <Row icon={Phone} tone="sent" label="الجوال">{u.phone ? <span dir="ltr">{u.phone}</span> : null}</Row>}
+                  {"country" in u && <Row icon={Globe} tone="invoices" label="الدولة">{countryName(u.country)}</Row>}
+                  <Row icon={Cake} tone="discounts" label="الفئة العمرية">{u.age_range && <span dir="ltr">{u.age_range}</span>}</Row>
+                  <Row icon={UserIcon} tone="content" label="الجنس">{u.gender === "male" ? "ذكر" : u.gender === "female" ? "أنثى" : null}</Row>
+                  <Row icon={UserCheck} tone="plans" label="أكّد أنه بالغ">{u.confirmed_adult ? "نعم" : "لا"}</Row>
+                </Info>
 
-              <dl className="kv">
-              <Row label="المعرّف"><code className="text-[11px]" dir="ltr">{u.id}</code></Row>
-              <Row label="البريد">{u.email}</Row>
-
-              {/* الجوال يظهر للمالك وحده. والخادم لا يرسل الحقل أصلاً
-                  لمن لا يملك users:view_contact — فغيابه من الحمولة
-                  هو الحارس، لا هذا الشرط. هذا يمنع صفاً فارغاً لا
-                  معنى له في وجه بقية الأدوار. */}
-              {"phone" in u && <Row label="الجوال">{u.phone ? <span dir="ltr">{u.phone}</span> : "—"}</Row>}
-              {"country" in u && <Row label="الدولة">{countryName(u.country)}</Row>}
-              <Row label="الحالة">
-                <Badge color={(ACCOUNT_STATUS[u.account_status] || {}).color}>
-                  {(ACCOUNT_STATUS[u.account_status] || {}).label || u.account_status}
-                </Badge>
-              </Row>
-              <Row label="الفئة العمرية">{u.age_range}</Row>
-              {/* الجنس: نفس مستوى الفئة العمرية (users:view) — الحقل في الحمولة منذ البداية ولم يكن يُعرض.
-                  لا توسيع للاطلاع: لا حقل جديد يُقرأ من القاعدة (KANAF-ORD-0002 B-07). */}
-              <Row label="الجنس">{u.gender === "male" ? "ذكر" : u.gender === "female" ? "أنثى" : "—"}</Row>
-              <Row label="أكّد أنه بالغ">{u.confirmed_adult ? "نعم" : "لا"}</Row>
-              <Row label="تفعيل البريد">{u.email_verified_at ? fmtDateTime(u.email_verified_at) : "غير مفعّل"}</Row>
-              <Row label="التسجيل">{fmtDateTime(u.created_at)}</Row>
-              <Row label="آخر دخول">{u.last_login_at ? fmtDateTime(u.last_login_at) : "—"}</Row>
-              <Row label="محاولات دخول فاشلة">{u.failed_login_count ?? 0}</Row>
-              {u.locked_until && <Row label="مقفل حتى">{fmtDateTime(u.locked_until)}</Row>}
-              {u.suspended_at && <Row label="سبب الإيقاف">{u.suspended_reason || "—"}</Row>}
-
-              {/* ------------------------------------------------------
-                  حالة تشغيلية للإدارة — بلا أي محتوى نفسي.
-
-                  «له خطة» نعم أو لا، ولا شيء من داخلها: الملخّص
-                  ومجالات التركيز محتوى يخصّ صاحبه، ولا يختارها
-                  استعلام هذه الشاشة إطلاقاً (admin/routes.js).
-                  ------------------------------------------------------ */}
-              <Row label="تذكير التسجيل اليومي">
-                {u.reminders_on
-                  ? <span style={{ color: C.text }}>
-                      <Bell size={11} style={{ display: "inline", marginLeft: 4 }} />
-                      مفعّل{u.reminder_local_time ? ` · ${u.reminder_local_time}` : ""}
-                      {u.reminder_timezone ? ` (${u.reminder_timezone})` : ""}
-                    </span>
-                  : <span style={{ color: C.textFaint }}>مطفأ</span>}
-              </Row>
-              {u.reminders_on && (
-                <Row label="آخر تذكير أُرسل">
-                  {u.reminder_last_sent_on ? fmtDate(u.reminder_last_sent_on) : "لم يُرسل بعد"}
-                </Row>
-              )}
-              <Row label="خطة نشطة">
-                {u.has_active_plan
-                  ? <span style={{ color: C.text }}><Compass size={11} style={{ display: "inline", marginLeft: 4 }} />نعم</span>
-                  : <span style={{ color: C.textFaint }}>لا</span>}
-              </Row>
-
-              {/* ------------------------------------------------------
-                  الحالة الفعلية للاشتراك — لا العمود المخزّن.
-
-                  والعمود المخزّن يُعرض بجانبها **فقط حين يختلفان**:
-                  اختلافهما ليس عطباً بل هو التصميم (لا يمكن تخزين
-                  'expired' — قيد CHECK على جدول يملكه postgres)،
-                  لكن رؤيته تختصر تشخيص أي التباس مالي.
-                  ------------------------------------------------------ */}
-              {u.subscription_status && (
-                <Row label="الاشتراك">
-                  <span style={{ color: C.text }}>
-                    {u.subscription_plan || "—"} · {u.subscription_status}
-                  </span>
-                  {u.subscription_stored_status && u.subscription_stored_status !== u.subscription_status && (
-                    <span className="text-[10px]" style={{ color: C.textFaint }}>
-                      {" "}(المخزَّن: {u.subscription_stored_status})
-                    </span>
+                <Info title="الاشتراك" icon={Crown} tone="plans">
+                  {u.subscription_status ? (
+                    <>
+                      <Row icon={CreditCard} tone="plans" label="الباقة">{u.subscription_plan_name || u.subscription_plan}</Row>
+                      <Row icon={Activity} tone="sent" label="الحالة"><Pill tone={SUB_TONE[u.subscription_status] || "textMuted"} dot>{SUB_LABEL[u.subscription_status] || u.subscription_status}</Pill></Row>
+                      <Row icon={CalendarClock} tone="carts" label="نهاية الفترة">{u.subscription_renews_at ? fmtDate(u.subscription_renews_at) : null}</Row>
+                    </>
+                  ) : (
+                    <Row icon={CreditCard} tone="plans" label="الباقة"><Pill>بلا اشتراك</Pill></Row>
                   )}
-                </Row>
-              )}
-              </dl>
+                </Info>
+
+                <Info title="الحساب والأمان" icon={ShieldCheck} tone="settings">
+                  <Row icon={MailCheck} tone="messages" label="تفعيل البريد">{u.email_verified_at ? fmtDateTime(u.email_verified_at) : <Pill tone="amber">غير مفعّل</Pill>}</Row>
+                  <Row icon={CalendarPlus} tone="users" label="التسجيل">{fmtDateTime(u.created_at)}</Row>
+                  <Row icon={LogIn} tone="integrations" label="آخر دخول">{u.last_login_at ? fmtDateTime(u.last_login_at) : null}</Row>
+                  <Row icon={ShieldAlert} tone="discounts" label="محاولات دخول فاشلة">{u.failed_login_count ?? 0}</Row>
+                  {u.locked_until && <Row icon={Lock} tone="discounts" label="مقفل حتى">{fmtDateTime(u.locked_until)}</Row>}
+                  {u.suspended_at && <Row icon={Ban} tone="discounts" label="سبب الإيقاف">{u.suspended_reason}</Row>}
+                </Info>
+
+                <Info title="التواصل" icon={Bell} tone="notifications">
+                  <Row icon={Megaphone} tone="notifications" label="الرسائل التسويقية">{u.marketing_opt_out ? <Pill tone="amber">أوقفها العضو</Pill> : <Pill tone="green">يستقبلها</Pill>}</Row>
+                  <Row icon={Bell} tone="carts" label="التذكير اليومي">
+                    {u.reminders_on ? <>مفعّل{u.reminder_local_time ? <> · <span dir="ltr">{u.reminder_local_time}</span></> : ""}</> : "مطفأ"}
+                  </Row>
+                  {u.reminders_on && <Row icon={CalendarClock} tone="carts" label="آخر تذكير أُرسل">{u.reminder_last_sent_on ? fmtDate(u.reminder_last_sent_on) : "لم يُرسل بعد"}</Row>}
+                </Info>
+              </div>
+              <MemberId id={u.id} toast={toast} />
 
               {/* KANAF-ORD-0013 §8: المحو النهائي لحساب طلب صاحبه حذفه — للمالك وحده، ولا رجعة. */}
               {u.account_status === "deleted" && can(me, "members:purge") && (
@@ -603,7 +561,10 @@ function UserDetail({ id, tab, me, toast }) {
               )}
 
               {canSuspend && u.account_status !== "deleted" && (
-                <div className="flex gap-2 mt-4">
+                <div className="mt-6 pt-5 flex items-center justify-between gap-3 flex-wrap" style={{ borderTop: `1px solid ${C.line}` }}>
+                  <p className="text-xs leading-6" style={{ color: C.textMuted, maxWidth: 520 }}>
+                    {u.account_status === "suspended" ? "الحساب موقوف: لا يستطيع العضو الدخول حتى يُعاد تفعيله." : "الإيقاف يُنهي جلسات العضو فوراً ويمنع دخوله. ومحتوى الطوارئ يبقى متاحاً له."}
+                  </p>
                   {u.account_status === "suspended" ? (
                     <Button variant="good" onClick={() => act("restore")}><RotateCcw size={13} /> إعادة تفعيل</Button>
                   ) : (
@@ -624,7 +585,6 @@ function UserDetail({ id, tab, me, toast }) {
           {tab === "billing" && <Billing user={u} me={me} toast={toast} onChanged={() => { state.reload(); onChanged(); }} />}
           {tab === "billing" && can(me, "subscriptions:edit") && <EditSubscription user={u} toast={toast} onSaved={() => state.reload()} />}
           {tab === "billing" && can(me, "subscriptions:view") && <AutoRenewPanel user={u} canEdit={can(me, "subscriptions:edit")} toast={toast} />}
-          {tab === "sensitive" && <Sensitive id={id} />}
           {tab === "actions" && <Actions id={id} />}
         </>
       )}
@@ -647,84 +607,6 @@ export function UserLink({ id, name, email }) {
     <Link to={`/users/${id}`} className="font-bold underline-offset-2 hover:underline" style={{ color: C.teal }}>
       {label}
     </Link>
-  );
-}
-
-/* ------------------------------------------------------------
-   المتابعة اليومية.
-
-   درجات فقط — مزاج ونوم وطاقة. نص اليومية (`note`) وإجابات
-   المقاييس التفصيلية لا تُعرض هنا بحال. الطلب لا ينطلق قبل تأكيد
-   بنقرة، والوصول يُسجَّل قبل وصول البيانات بسبب يولّده الخادم.
-   ------------------------------------------------------------ */
-const SCALE = ["—", "منخفض جداً", "منخفض", "متوسط", "جيد", "مرتفع"];
-
-function Sensitive({ id }) {
-  const [data, setData] = useState(null);
-  const [ask, setAsk] = useState(true);
-  const [err, setErr] = useState("");
-
-  if (data) {
-    return (
-      <div>
-        <p className="text-[11px] leading-6 mb-3" style={{ color: C.textFaint }}>
-          درجات فقط. نص اليومية وإجابات المقاييس التفصيلية لا تصل إلى اللوحة
-          أصلاً — لا مسار إداري يقرؤها (D-ADM-01).
-        </p>
-
-        <h4 className="text-xs font-bold mb-2" style={{ color: C.text }}>آخر 30 يوماً</h4>
-        {data.logs?.length ? (
-          <Table head={["التاريخ", "المزاج", "النوم", "الطاقة"]}>
-            {data.logs.map((l, i) => (
-              <tr key={i}>
-                <Td>{fmtDate(l.logged_on)}</Td>
-                <Td>{SCALE[l.mood] || l.mood || "—"}</Td>
-                <Td>{SCALE[l.sleep] || l.sleep || "—"}</Td>
-                <Td>{SCALE[l.energy] || l.energy || "—"}</Td>
-              </tr>
-            ))}
-          </Table>
-        ) : <Empty>لا توجد متابعة يومية.</Empty>}
-
-        <h4 className="text-xs font-bold mt-5 mb-2" style={{ color: C.text }}>المقاييس</h4>
-        {data.screenings?.length ? (
-          <Table head={["المقياس", "الدرجة", "النطاق", "التاريخ"]}>
-            {data.screenings.map((s, i) => (
-              <tr key={i}>
-                <Td>{s.kind}</Td>
-                <Td>{s.total}</Td>
-                <Td>{s.band_label}</Td>
-                <Td>{fmtDate(s.created_at)}</Td>
-              </tr>
-            ))}
-          </Table>
-        ) : <Empty>لا توجد مقاييس.</Empty>}
-      </div>
-    );
-  }
-
-  return (
-    <>
-      <ErrorBar error={err} />
-      <ConfirmPrompt
-        open={ask}
-        title="عرض بيانات المتابعة"
-        description="هذه بيانات صحية. سيُسجَّل اسمك ووقت الاطلاع في سجل الوصول قبل عرض أي شيء، ولا يمكن حذف السجل لاحقاً."
-        confirmLabel="عرض"
-        onConfirm={async () => {
-          try { setData(await api.getUserSensitive(id)); }
-          catch (e) { setErr(e?.arabic || "تعذّر الجلب."); throw e; }
-        }}
-        onClose={() => setAsk(false)}
-      />
-      {!ask && !data && (
-        <div className="text-center py-6">
-          <ShieldAlert size={20} color={C.textFaint} className="mx-auto mb-2" />
-          <p className="text-xs mb-3" style={{ color: C.textFaint }}>لم تُعرض البيانات.</p>
-          <Button size="sm" variant="ghost" onClick={() => setAsk(true)}>اعرض</Button>
-        </div>
-      )}
-    </>
   );
 }
 
@@ -999,7 +881,7 @@ function EditUser({ u, toast, onSaved }) {
       </label>
       <Field label="الصورة">
         <div className="flex items-center gap-2 flex-wrap">
-          <Avatar id={u.id} name={u.name} size={40} hasPhoto={u.has_photo === true} />
+          <InitialAvatar id={u.id} name={u.name} size={40} hasPhoto={u.has_photo === true} />
           <input type="file" accept="image/jpeg,image/png,image/webp" disabled={photoBusy} onChange={(e) => e.target.files?.[0] && photo(e.target.files[0])} />
           {u.has_photo && <Button size="sm" variant="ghost" busy={photoBusy} onClick={() => photo(null)}>حذف الصورة</Button>}
         </div>

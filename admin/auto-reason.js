@@ -30,7 +30,6 @@ export const AUTO_REASONS = [
   ["POST",   "/users/:id/restore",              "رفع تعليق حساب العميل من اللوحة"],
   ["POST",   "/users/:id/purge",                "الحذف النهائي لحساب معطَّل من اللوحة"],
   ["POST",   "/users/:id/autorenew/disable",    "إيقاف التجديد التلقائي للعميل من اللوحة"],
-  ["GET",    "/users/:id/sensitive",            "عرض بيانات المتابعة الحسّاسة في ملف العميل"],
   ["GET",    "/users/:id/actions",              "عرض سجل إجراءات العميل في ملفه"],
   // KANAF-ORD-0042 §2 — بلاغات سند
   ["GET",    "/sanad-reports",                  "عرض بلاغات «إجابة غير آمنة» من سند"],

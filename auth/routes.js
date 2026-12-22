@@ -306,13 +306,14 @@ authRouter.post("/verify-email", async (req, res) => {
       return res.status(404).json({ error: "account_not_found" });
     }
 
-    // Lockout state lives in its own table now, so clearing it is a
-    // second statement. Only touch an existing row — there's no
-    // reason to create one just to record zeros.
+    // Lockout state lives in its own table. This response carries a real session, so it
+    // IS the member's first sign-in: stamp last_login_at as /login does (KANAF-ORD-0053 §3 —
+    // members who verified and stayed signed in showed no last login at all).
     await query(
-      `UPDATE user_auth_state
-       SET failed_login_count = 0, locked_until = NULL, updated_at = now()
-       WHERE user_id = $1`,
+      `INSERT INTO user_auth_state (user_id, failed_login_count, locked_until, last_login_at)
+       VALUES ($1, 0, NULL, now())
+       ON CONFLICT (user_id) DO UPDATE
+         SET failed_login_count = 0, locked_until = NULL, last_login_at = now(), updated_at = now()`,
       [user.id]
     );
 

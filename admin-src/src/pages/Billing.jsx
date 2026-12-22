@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import { Download, RotateCcw, RefreshCw, Eye, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { api } from "../api.js";
+import { BILLING_TABS as TABS } from "../sections.js";
 import { Link, useQueryState } from "../router.js";
 import { UserLink } from "./Users.jsx";
 import { C, can, fmtDate, fmtDateTime } from "../theme.js";
@@ -26,17 +27,6 @@ import {
      والسر منزوع منها عند التخزين أصلاً — لا يُعرض حتى للمالك.
    ============================================================ */
 
-const TABS = [
-  { key: "kpis", label: "المؤشرات", perm: "reports:view_kpis" },
-  { key: "subscriptions", label: "الاشتراكات", perm: "subscriptions:view" },
-  { key: "payments", label: "المدفوعات", perm: "payments:view" },
-  { key: "refunds", label: "الاستردادات", perm: "refunds:view" },
-  { key: "events", label: "أحداث الدفع", perm: "webhooks:view" },
-  { key: "holds", label: "أحداث الدفع المحجوزة", perm: "payments:view" },
-  { key: "integrity", label: "تكامل البيانات", perm: "reports:view_integrity" },
-];
-
-export const BILLING_PERMS = TABS.map((t) => t.perm);
 
 const SUB_STATUS = { active: "نشط", trialing: "تجربة", canceling: "ينتهي بنهاية المدة", past_due: "تعثّر سداد", expired: "منتهٍ", canceled: "ملغى" };
 const PAY_STATUS = { paid: "مدفوعة", failed: "فاشلة", refunded: "مستردة", partially_refunded: "مستردة جزئياً", initiated: "بدأت", pending: "معلّقة", voided: "ملغاة" };

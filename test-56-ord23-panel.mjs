@@ -218,7 +218,11 @@ try {
       await page.goto(`${B}/users/${m.id}${tab === "profile" ? "" : "/billing"}`); await page.waitForSelector(".kv-row"); await page.waitForTimeout(500);
       const mm = await measure(page);
       const gaps = mm.rows.filter((x) => !x.stacked).map((x) => x.gap);
-      if (vpName === "desktop") ok(`L1 🔴 ${theme}/${tab} 1920: العنوان ملاصق لقيمته (${Math.min(...gaps)}–${Math.max(...gaps)} بكسل ≤ 24) في ${mm.rows.length} سطراً، والبطاقة ${mm.kvW} ≤ 720`,
+      /* KANAF-ORD-0053: «الملف» صار بطاقات معنونة: عمود العنوان بأيقونته ثابت العرض داخل بطاقة ضيقة، فالقاعدة نفسها
+         (القيمة قريبة من عنوانها) تُقاس بحدّ البطاقة: ≤ 150 بكسل على سطح المكتب، وسطر واحد بلا فيض على الجوال. */
+      if (tab === "profile") ok(`L1 ${vpName}/${theme}/profile: كل قيمة في سطر عنوانها داخل بطاقتها (${mm.kvW} ≤ 720)، بلا تمرير أفقي`,
+        mm.rows.length >= 12 && mm.kvW <= 720 && !mm.hscroll && (vpName !== "desktop" || gaps.every((g) => g >= 0 && g <= 150)), JSON.stringify(mm));
+      else if (vpName === "desktop") ok(`L1 🔴 ${theme}/${tab} 1920: العنوان ملاصق لقيمته (${Math.min(...gaps)}–${Math.max(...gaps)} بكسل ≤ 24) في ${mm.rows.length} سطراً، والبطاقة ${mm.kvW} ≤ 720`,
         gaps.length === mm.rows.length && gaps.every((g) => g >= 0 && g <= 24) && mm.kvW <= 720, JSON.stringify(mm));
       else ok(`L2 ${theme}/${tab} 390: العنوان فوق قيمته في كل سطر، بلا تمرير أفقي`, mm.rows.length > 0 && mm.rows.every((x) => x.stacked) && !mm.hscroll, JSON.stringify(mm));
       ok(`L3 ${vpName}/${theme}/${tab}: كل زرّ وتبويب ورابط فعل في الصفحة 44×44 على الأقل`, mm.small === 0, String(mm.small));

@@ -147,7 +147,7 @@ try {
   const cookie = `kanaf_admin_access=${jwt.sign({ sub: adm.id, role: "owner", type: "access" }, process.env.ADMIN_JWT_SECRET, { expiresIn: "15m" })}`;
   const detail = await call("GET", `/admin/users/${A.id}`, { cookie });
   const sens = await call("GET", `/admin/users/${A.id}/sensitive?reason=${encodeURIComponent("اختبار خصوصية")}`, { cookie });
-  ok("P2 owner's user detail + sensitive view never contain the plan text", detail.status === 200 && !detail.text.includes(MARK) && !sens.text.includes(MARK), `${detail.status}/${sens.status}`);
+  ok("P2 owner's user detail never contains the plan text, and the sensitive route no longer exists (404)", detail.status === 200 && sens.status === 404 && !detail.text.includes(MARK) && !sens.text.includes(MARK), `${detail.status}/${sens.status}`);
 
   /* مسار الأمان العام بلا حساب */
   r = await call("POST", "/api/crisis-signal", { body: { source: "manual_button" } });

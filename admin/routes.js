@@ -477,6 +477,18 @@ adminRouter.get("/users", requireAdminAuth, requirePermission("users:view"), asy
     const limitParam = next(pageSize);
     const offsetParam = next(offset);
 
+    /* KANAF-ORD-0053 §1: أعداد المجموعات لكل الأعضاء — لا تتبع الفلتر (هي ما يُضغط لتطبيقه).
+       منفصلة ومجموعها الإجمالي: كل عضو في مجموعة واحدة. والشرط هو شرط فلتر الحالة/الاشتراك نفسه
+       (buildUserListFilter)، فالعدد على المربع هو عدد من تعرضهم القائمة بعد الضغط ومن تصلهم الرسالة. */
+    const base = buildUserListFilter({});
+    const { rows: [groups] } = await query(
+      `SELECT count(*)::int AS all,
+              count(*) FILTER (WHERE s.suspended_at IS NOT NULL)::int AS suspended,
+              count(*) FILTER (WHERE s.suspended_at IS NULL AND u.email_verified_at IS NULL)::int AS unverified,
+              count(*) FILTER (WHERE s.suspended_at IS NULL AND u.email_verified_at IS NOT NULL AND COALESCE(${entitledSql("sub")}, false))::int AS subscribers,
+              count(*) FILTER (WHERE s.suspended_at IS NULL AND u.email_verified_at IS NOT NULL AND NOT COALESCE(${entitledSql("sub")}, false))::int AS non_subscribers
+         ${base.fromAndJoins}`, base.params);
+
     const { rows: users } = await query(
       `SELECT u.id, u.name, u.email, u.created_at, u.email_verified_at,
               s.last_login_at, s.suspended_at,
@@ -501,7 +513,7 @@ adminRouter.get("/users", requireAdminAuth, requirePermission("users:view"), asy
     );
 
     res.json({
-      users, page, pageSize, total, activeTotal,
+      users, page, pageSize, total, activeTotal, groups,
       totalPages: Math.max(1, Math.ceil(total / pageSize)),
       filters: { ...filters, sort: req.query.sort || "created_at", dir: dir.toLowerCase() },
     });
@@ -528,8 +540,8 @@ adminRouter.get("/users", requireAdminAuth, requirePermission("users:view"), asy
    • **وجود صورة** لا الصورة نفسها: البايتات تُطلب من مسار مستقل
      يخزّنها المتصفح بـETag، فلا تُحمَّل مع كل فتح للصفحة.
 
-   • **حالة التذكير ووجود خطة** — قيمة تشغيلية للإدارة بلا أي
-     محتوى نفسي.
+   • **حالة التذكير** — قيمة تشغيلية للإدارة. (ووجود خطة أسبوعية
+     حُذف بقرار المالك 2026-12-22: لا يُعرض للإدارة ما يفعله العضو.)
 
    ============================================================
    🔒 الخصوصية — قراران مكتوبان لا مصادفة
@@ -574,17 +586,16 @@ adminRouter.get(
                 COALESCE(s.failed_login_count, 0) AS failed_login_count,
                 s.locked_until,
                 ${ACCOUNT_STATUS_SQL} AS account_status,
-                ${effectiveStatusSql("sub", "ss")} AS subscription_status,
+                -- بلا صفّ اشتراك: NULL لا «active» — الاشتقاق وحده يسقط إلى ELSE (KANAF-ORD-0053 §3).
+                CASE WHEN sub.id IS NULL THEN NULL ELSE ${effectiveStatusSql("sub", "ss")} END AS subscription_status,
                 sub.status AS subscription_stored_status,
                 sub.plan_id AS subscription_plan,
+                (SELECT sp.name FROM subscription_plans sp WHERE sp.plan_key = sub.plan_id) AS subscription_plan_name,
                 sub.current_period_end AS subscription_renews_at,
                 (av.user_id IS NOT NULL) AS has_photo,
                 to_char(rp.local_time, 'HH24:MI') AS reminder_local_time,
                 rp.timezone   AS reminder_timezone,
-                rp.last_sent_on AS reminder_last_sent_on,
-                -- وجود الخطة فقط. لا عمود من محتواها في هذا الاستعلام.
-                EXISTS (SELECT 1 FROM user_plans pl
-                         WHERE pl.user_id = u.id AND pl.status = 'active') AS has_active_plan
+                rp.last_sent_on AS reminder_last_sent_on
                 ${contactSelect}
            FROM users u
            LEFT JOIN user_auth_state s ON s.user_id = u.id
@@ -795,44 +806,9 @@ adminRouter.get(
   }
 );
 
-/* GET /admin/users/:id/sensitive?reason=...
-
-   يعيد **درجات** اليوميات ونتائج الفرز، خلف requireReasonAndLog التي
-   تكتب صف التدقيق قبل تشغيل هذا المعالج.
-
-   `daily_logs.note` كان مُنتقى هنا حتى ضُبط في المراجعة. هو وصف
-   المستخدم الحرّ لحالته النفسية — أخصّ حقل في هذه القاعدة، مصنَّف
-   D في 04_PRIVACY_CLASSIFICATION.md («لا يُعرض إطلاقاً»)، والوثيقة
-   نفسها كانت تقول إن لا استعلام إداري يختاره. كانت مصيبة في السياسة
-   ومخطئة في وصف الكود.
-
-   واللوحة لم تكن تعرضه — وهذا بالضبط سبب بقائه: الحقل الذي لا
-   تعرضه أي شاشة يظل يعبر الشبكة، ويستقر في ذاكرة المتصفح، ويظهر في
-   أي ملف HAR أو سجل وسيط بينهما. الإخفاء في الواجهة ليس منعاً.
-
-   و`tags` ذهب معه: التصنيف يسمح بالدرجات لأن «هل ما زال يستخدم
-   التطبيق؟» يُجاب بالأرقام؛ أما الوسوم فكلمات يكتبها المستخدم بنفسه
-   وتسرّب ما يسرّبه النص، أقصر فقط. */
-adminRouter.get(
-  "/users/:id/sensitive",
-  requireAdminAuth,
-  requirePermission("users:view_sensitive"),
-  requireUuidParam("id"),
-  requireReasonAndLog("view_sensitive_data"),
-  async (req, res) => {
-    try {
-      const userId = req.params.id;
-      const [{ rows: logs }, { rows: screenings }] = await Promise.all([
-        query(`SELECT mood, sleep, energy, logged_on FROM daily_logs WHERE user_id = $1 ORDER BY logged_on DESC LIMIT 30`, [userId]),
-        query(`SELECT kind, total, band_label, created_at FROM screenings WHERE user_id = $1 ORDER BY created_at DESC LIMIT 10`, [userId]),
-        // ملاحظة: screenings.answers (على مستوى البند) غير منتقاة هنا
-        // عمداً — الدرجة والنطاق يكفيان لغرض الدعم. رؤية الإجابات
-        // الخام لا تصل إلى الإدارة بأي مسار (الوصول الطارئ أُلغي).
-      ]);
-      res.json({ logs, screenings });
-    } catch (err) { fail(res, err, "admin/users:sensitive", req); }
-  }
-);
+/* قراءة درجات اليوميات ونتائج المقاييس لعضو بعينه حُذفت بقرار المالك 2026-12-22 (KANAF-ORD-0053 §2):
+   لا مسار إداري يقرأ daily_logs أو screenings لأحد — لا لأي دور، ولا للمالك. ومعها صلاحيتها.
+   الحارس: test-79. */
 
 /* POST /admin/users/:id/subscription/cancel  { reason, atPeriodEnd? }
 

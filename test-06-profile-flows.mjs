@@ -527,8 +527,8 @@ let avatarEtag = null;
     r.body.age_range === self.ageRange && r.body.gender === self.gender,
     `لوحة: ${r.body.age_range}/${r.body.gender} · مستخدم: ${self.ageRange}/${self.gender}`);
   log("7-د وجود الصورة معلَن في صفحة المستخدم", r.body.has_photo === true, String(r.body.has_photo));
-  log("7-هـ وجود خطة معلَن بلا أي محتوى منها",
-    r.body.has_active_plan === true && !("summary" in r.body) && !("focus_areas" in r.body),
+  log("7-هـ لا خطة ولا وجودها في ملف العضو للإدارة (قرار المالك 2026-12-22)",
+    !("has_active_plan" in r.body) && !("summary" in r.body) && !("focus_areas" in r.body),
     JSON.stringify({ has: r.body.has_active_plan, keys: Object.keys(r.body).filter((k) => k.includes("summary") || k.includes("focus")) }));
   log("7-و حالة التذكير ظاهرة للإدارة", "reminder_local_time" in r.body, JSON.stringify(r.body.reminder_local_time));
 

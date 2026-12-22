@@ -99,7 +99,6 @@ export const api = {
   deleteUserAvatar: (id) => req(`/users/${id}/avatar`, { method: "DELETE" }),
   editUserSubscription: (id, body) => req(`/users/${id}/subscription`, { method: "PATCH", body }),
   getUserActions: (id) => req(`/users/${id}/actions`),
-  getUserSensitive: (id) => req(`/users/${id}/sensitive`),
   suspendUser: (id) => req(`/users/${id}/suspend`, { method: "POST" }),
   restoreUser: (id) => req(`/users/${id}/restore`, { method: "POST" }),
   cancelSubscription: (id, atPeriodEnd) =>
