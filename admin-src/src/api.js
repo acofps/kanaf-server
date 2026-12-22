@@ -99,7 +99,6 @@ export const api = {
   deleteUserAvatar: (id) => req(`/users/${id}/avatar`, { method: "DELETE" }),
   editUserSubscription: (id, body) => req(`/users/${id}/subscription`, { method: "PATCH", body }),
   getUserActions: (id) => req(`/users/${id}/actions`),
-  getUserSensitive: (id) => req(`/users/${id}/sensitive`),
   suspendUser: (id) => req(`/users/${id}/suspend`, { method: "POST" }),
   restoreUser: (id) => req(`/users/${id}/restore`, { method: "POST" }),
   cancelSubscription: (id, atPeriodEnd) =>
@@ -108,8 +107,10 @@ export const api = {
     req(`/users/${id}/subscription/refund`, { method: "POST", body: { amountSar } }),
 
   /* ---------- الرسائل ---------- */
-  // الصفحة تقول «أحدث 100 رسالة»؛ بلا pageSize كان الخادم يعيد 50 (افتراضيه)
-  listMessages: () => req("/messages?pageSize=100"),
+  listMessages: (params) => req("/messages", { params }),
+  messagesSummary: () => req("/messages/summary"),
+  getMessage: (id) => req(`/messages/${id}`),
+  replyMessage: (id, body) => req(`/messages/${id}/reply`, { method: "POST", body: { body } }),
   setMessageStatus: (id, status) => req(`/messages/${id}/status`, { method: "POST", body: { status } }),
 
   /* ---------- المحتوى ---------- */

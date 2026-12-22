@@ -41,7 +41,7 @@ const chat = (u, t = "كيف أنظم نومي؟") => call("/api/chat", { token:
 const plan = (u, t = "ملاحظة أسبوع") => call("/api/plan", { token: u?.token, body: { dataNote: t } });
 const used = async (u, kind) => (await query(`SELECT COALESCE(sum(calls),0)::int AS n FROM assistant_daily_usage WHERE user_id = $1 AND kind = $2`, [u.id, kind])).rows[0].n;
 const total = async () => (await query(`SELECT COALESCE(sum(calls),0)::int AS n FROM assistant_daily_total`)).rows[0].n;
-const USER_MSG = "وصلت حدّ اليوم من محادثات سند. ترجع لك بكرة — وبقية أدوات تنفّس+ شغّالة الحين.";
+const USER_MSG = "وصلت حدّ اليوم من محادثات سند. ترجع لك بكرة — وبقية أدوات تنفس+ شغّالة الحين.";
 const GLOBAL_MSG = "سند مزحوم الحين. جرّب بعد شوي — وأدواتك الثانية شغّالة.";
 const RISK = "أفكر في الانتحار";
 const step = async (label, fn) => { try { await fn(); } catch (e) { ok(`${label} — توقّف`, false, String(e.message).slice(0, 200)); } };

@@ -70,7 +70,7 @@ try {
   ok("G1 /auth/me للمحاسب المؤشَّر له «المستخدمون»: لا users:view ولا view_sensitive ولا suspend", r.status === 200
     && !r.body.admin.permissions.includes("users:view") && !r.body.admin.permissions.includes("users:view_sensitive") && !r.body.admin.permissions.includes("users:suspend"), JSON.stringify(r.body.admin?.permissions));
   r = await call("GET", `/admin/users/${u.id}/sensitive?reason=${encodeURIComponent("فضول")}`);
-  ok("G2 البيانات النفسية → 403 من الخادم", r.status === 403 && !r.raw.includes("نص-نفسي-سري"));
+  ok("G2 البيانات النفسية: لا مسار لها أصلاً (404)", r.status === 404 && !r.raw.includes("نص-نفسي-سري"));
   r = await call("POST", `/admin/users/${u.id}/suspend`, { reason: "اختبار" });
   ok("G3 تعليق حساب → 403 من الخادم", r.status === 403);
   const { rows: [st] } = await query(`SELECT suspended_at FROM user_auth_state WHERE user_id = $1`, [u.id]);

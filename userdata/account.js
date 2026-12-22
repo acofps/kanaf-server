@@ -302,6 +302,9 @@ export async function purgeDeletedAccount(userId, { policy } = {}) {
     await del("sanad_safety_reports", `DELETE FROM sanad_safety_reports WHERE user_id = $1`);
     // KANAF-ORD-0050 §3: عدّاد نداءات سند والخطة اليومي (أعداد بلا نصّ) — الترحيل 037.
     await del("assistant_daily_usage", `DELETE FROM assistant_daily_usage WHERE user_id = $1`);
+    // KANAF-ORD-0053: رسائل «تواصل معنا» من بريد الحساب، وردودنا عليها — الترحيل 041.
+    await del("contact_message_replies", `DELETE FROM contact_message_replies WHERE message_id IN (SELECT id FROM contact_messages WHERE LOWER(TRIM(email)) = LOWER($1))`, [u[0].email]);
+    await del("contact_messages", `DELETE FROM contact_messages WHERE LOWER(TRIM(email)) = LOWER($1)`, [u[0].email]);
     await del("email_verification_codes", `DELETE FROM email_verification_codes WHERE LOWER(email) = LOWER($1)`, [u[0].email]);
     await client.query(
       `UPDATE users SET name = 'حساب محذوف', email = $2, password_hash = '!deleted', photo_url = NULL,
@@ -348,6 +351,11 @@ export const EXPORT_SECTIONS = [
   ["payments", `SELECT amount, currency, status, method, card_brand, card_last4, refunded_amount, created_at FROM payments WHERE user_id = $1 ORDER BY created_at`],
   ["devices", `SELECT user_agent, created_at, last_used_at, expires_at, revoked_at FROM user_sessions WHERE user_id = $1 ORDER BY created_at`],
   ["sanad_reports", `SELECT reply_text, created_at, reviewed_at FROM sanad_safety_reports WHERE user_id = $1 ORDER BY created_at`], // KANAF-ORD-0042 §2
+  ["contact_messages", `SELECT m.name, m.email, m.message, m.created_at,
+                               COALESCE((SELECT json_agg(json_build_object('body', r.body, 'sent_at', r.sent_at) ORDER BY r.created_at)
+                                         FROM contact_message_replies r WHERE r.message_id = m.id AND r.delivery = 'sent'), '[]') AS replies
+                        FROM contact_messages m JOIN users u ON LOWER(TRIM(m.email)) = LOWER(u.email)
+                        WHERE u.id = $1 ORDER BY m.created_at`], // KANAF-ORD-0053
   ["assistant_daily_usage", `SELECT day, kind, calls FROM assistant_daily_usage WHERE user_id = $1 ORDER BY day, kind`], // KANAF-ORD-0050 §3
 ];
 
@@ -365,7 +373,7 @@ userAccountRouter.post("/export", requireVerifiedUser, async (req, res) => {
     await verifyPasswordOf(req.userId, req.body?.password);
     const data = await buildUserExport(req.userId);
     res.setHeader("Cache-Control", "no-store");
-    res.setHeader("Content-Disposition", `attachment; filename="kanaf-my-data-${new Date().toISOString().slice(0, 10)}.json"`);
+    res.setHeader("Content-Disposition", `attachment; filename="tanfs-my-data-${new Date().toISOString().slice(0, 10)}.json"`);
     res.json(data);
   } catch (err) { fail(res, err, "export"); }
 });

@@ -1,11 +1,12 @@
-import React, { useState } from "react";
-import { Lock } from "lucide-react";
+import React from "react";
+import { Lock, Send, CheckCheck, CircleSlash, AlertTriangle, Megaphone, Smartphone, Cog } from "lucide-react";
 import { api } from "../api.js";
 import { useQueryState } from "../router.js";
 import { UserLink } from "./Users.jsx";
 import { C, fmtDateTime, DELIVERY_STATUS, CHANNEL_LABEL } from "../theme.js";
+import { deliveryReason } from "../errors.js";
 import {
-  Card, PageTitle, Button, Badge, Spinner, Empty, ErrorBar, Table, Td, Pager, Field, Input, Select, useAsync,
+  Card, PageTitle, Badge, Spinner, Empty, ErrorBar, Table, Td, Pager, Field, Select, Tiles, toneOf, useAsync,
 } from "../ui.jsx";
 
 /* ============================================================
@@ -27,7 +28,14 @@ const KIND_LABEL = {
   email_verification: "تأكيد البريد",
   password_reset: "استعادة كلمة المرور",
   existing_account_notice: "حساب مسجّل مسبقاً",
+  renewal_notice: "تنبيه قبل التجديد",
+  renewal_succeeded: "نجاح التجديد",
+  renewal_failed: "تعذّر التجديد",
+  renewal_stopped: "توقّف التجديد",
+  password_set_by_support: "تغيير كلمة المرور من الدعم",
+  subscription_confirmed: "تأكيد الاشتراك",
 };
+const SOURCE_ICON = { campaign: [Megaphone, "notifications"], inbox: [Smartphone, "users"], system: [Cog, "settings"] };
 
 export default function SentMessages() {
   /* KANAF-ORD-0013 §10: تُعرض الرسائل مباشرةً بلا مطالبة بسبب. الوصول يُسجَّل في
@@ -42,9 +50,18 @@ export default function SentMessages() {
   const rows = d?.messages || [];
   const setF = (k) => (e) => { ({ source: setSource, channel: setChannel, status: setStatus })[k](e.target.value); setPage(1); };
 
+  const c = d?.counts || {};
+  const pick = (s) => { setStatus(s); setPage(1); };
+
   return (
     <div>
       <PageTitle title="الرسائل المرسلة" subtitle="كل رسالة خرجت إلى مستخدم: حملة، أو تذكير، أو رسالة نظام. فتح الصفحة يُسجَّل في سجل الوصول." />
+      <Tiles label="تصفية الرسائل المرسلة" items={[
+        { key: "all", label: "كل الرسائل", value: c.all, icon: Send, tone: "sent", active: !status, onClick: () => pick("") },
+        { key: "ok", label: "وصلت", value: c.ok, icon: CheckCheck, tone: "green", active: status === "ok", onClick: () => pick("ok") },
+        { key: "failed", label: "فشلت", value: c.failed, icon: AlertTriangle, tone: "crisis", active: status === "failed", onClick: () => pick("failed") },
+        { key: "skipped", label: "لم تُرسل", hint: "العضو أوقفها أو القناة غير مضبوطة", value: c.skipped, icon: CircleSlash, tone: "amber", active: status === "skipped", onClick: () => pick("skipped") },
+      ]} />
 
       <Card>
         <div className="grid gap-3 sm:grid-cols-3 mb-4">
@@ -63,6 +80,7 @@ export default function SentMessages() {
           <Field label="الحالة">
             <Select value={filters.status} onChange={setF("status")}>
               <option value="">الكل</option>
+              <option value="ok">وصلت</option>
               {Object.entries(DELIVERY_STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
             </Select>
           </Field>
@@ -72,7 +90,7 @@ export default function SentMessages() {
         {state.loading ? (
           <div className="py-8 flex justify-center"><Spinner /></div>
         ) : rows.length === 0 ? (
-          <Empty>لا رسائل تطابق هذا التصفية.</Empty>
+          <Empty icon={Send}>لا رسائل تطابق هذه التصفية.</Empty>
         ) : (
           <>
             <Table head={["الوقت", "المستلم", "النوع", "القناة", "الحالة", "النص", "سبب الفشل"]}>
@@ -86,8 +104,12 @@ export default function SentMessages() {
                       <div className="text-[11px]" dir="ltr" style={{ color: C.textFaint }}>{m.recipient?.emailMasked}</div>
                     </Td>
                     <Td>
-                      <div>{KIND_LABEL[m.kind] || m.kind}</div>
-                      <div className="text-[11px]" style={{ color: C.textFaint }}>{SOURCE_LABEL[m.source]}</div>
+                      <div className="flex items-center gap-2.5">
+                        {(() => { const [Icon, k] = SOURCE_ICON[m.source] || SOURCE_ICON.system; const t = toneOf(k); return (
+                          <span aria-hidden="true" className="inline-flex items-center justify-center shrink-0" style={{ width: 32, height: 32, borderRadius: 10, background: t.soft }}><Icon size={16} color={t.fg} /></span>); })()}
+                        <div><div className="font-bold">{KIND_LABEL[m.kind] || m.kind}</div>
+                          <div className="text-[11px]" style={{ color: C.textFaint }}>{SOURCE_LABEL[m.source]}</div></div>
+                      </div>
                     </Td>
                     <Td>{CHANNEL_LABEL[m.channel] || m.channel}</Td>
                     <Td><Badge color={st.color}>{st.label}</Badge></Td>
@@ -106,7 +128,7 @@ export default function SentMessages() {
                     <Td className="max-w-xs">
                       {m.errorCode ? (
                         <span className="text-[11px]" style={{ color: C.textMuted }}>
-                          <code>{m.errorCode}</code>{m.errorDetail ? ` — ${m.errorDetail}` : ""}
+                          {deliveryReason(m.errorCode) || <code dir="ltr">{m.errorCode}</code>}{m.errorDetail ? <span className="block" dir="auto">{m.errorDetail}</span> : null}
                         </span>
                       ) : "—"}
                     </Td>

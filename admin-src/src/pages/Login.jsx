@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { LogIn } from "lucide-react";
+import { LogIn, Mail, KeyRound, ShieldCheck } from "lucide-react";
 import { api } from "../api.js";
 import { C } from "../theme.js";
 import { Button, Field, Input, ErrorBar } from "../ui.jsx";
@@ -27,26 +27,27 @@ export default function Login({ onDone }) {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-5" style={{ background: C.bg }}>
-      <form onSubmit={submit} className="w-full rounded-2xl p-6"
-        style={{ maxWidth: 400, background: C.surface, border: `1px solid ${C.line}` }}>
-        <h1 className="text-lg font-bold mb-1" style={{ color: C.text }}>لوحة تنفس بحرية</h1>
-        <p className="text-xs mb-5 leading-6" style={{ color: C.textMuted }}>
-          كل إجراء حساس هنا يُسجَّل باسمك ووقتك.
-        </p>
+    <div className="login min-h-screen flex items-center justify-center p-5">
+      <form onSubmit={submit} className="w-full panel p-7" style={{ maxWidth: 420, borderRadius: 24 }}>
+        <div className="text-center mb-6">
+          <img src="/favicon.svg" alt="" width="64" height="64" className="mx-auto mb-3" />
+          <h1 className="text-xl font-bold" style={{ color: C.text }}>لوحة تنفس بحرية</h1>
+          <p className="text-[13px] mt-1" style={{ color: C.textMuted }}>أهلاً بك. سجّل دخولك للمتابعة.</p>
+        </div>
 
         <div className="grid gap-3">
-          <Field label="البريد">
-            <Input type="email" value={email} autoComplete="username"
+          <Field label={<span className="inline-flex items-center gap-1.5"><Mail size={14} /> البريد</span>}>
+            <Input type="email" dir="ltr" value={email} autoComplete="username"
               onChange={(e) => setEmail(e.target.value)} />
           </Field>
-          <Field label="كلمة المرور">
-            <Input type="password" value={password} autoComplete="current-password"
+          <Field label={<span className="inline-flex items-center gap-1.5"><KeyRound size={14} /> كلمة المرور</span>}>
+            <Input type="password" dir="ltr" value={password} autoComplete="current-password"
               onChange={(e) => setPassword(e.target.value)} />
           </Field>
           <ErrorBar error={err} />
-          <Button type="submit" busy={busy}><LogIn size={14} /> دخول</Button>
+          <Button type="submit" busy={busy}><LogIn size={16} /> دخول</Button>
         </div>
+        <p className="flex items-center justify-center gap-1.5 text-[12px] mt-5" style={{ color: C.textFaint }}><ShieldCheck size={14} /> كل إجراء حساس يُسجَّل باسمك ووقته.</p>
       </form>
     </div>
   );

@@ -1,12 +1,15 @@
 import React, { useState } from "react";
-import { Download, ChevronDown, ChevronLeft } from "lucide-react";
+import {
+  Download, ChevronDown, History, User as UserIcon, UserCog, CreditCard, FileText, BadgeCheck, Megaphone, BookOpen, Landmark, Coins, SlidersHorizontal,
+  Mail, Flag, Plug, LayoutTemplate, TicketPercent, Bug, Tag, Settings2,
+} from "lucide-react";
 import { api } from "../api.js";
 import { useQueryState } from "../router.js";
 import { UserLink, Actor } from "./Users.jsx";
 import { C, can, fmtDateTime } from "../theme.js";
 import {
-  Card, PageTitle, Button, Badge, Field, Select, Input, Spinner, Empty,
-  ErrorBar, Table, Td, Pager, useAsync, ValueDiff } from "../ui.jsx";
+  Card, PageTitle, Button, Field, Select, Input, Spinner, Empty,
+  ErrorBar, Table, Td, Pager, useAsync, ValueDiff, IconChip } from "../ui.jsx";
 
 /* ============================================================
    سجل الإجراءات — من غيّر ماذا، ومن أي قيمة إلى أي قيمة.
@@ -62,15 +65,25 @@ const ACTION_LABEL = {
   break_glass_approved: "اعتماد وصول طارئ",
   data_exported: "تصدير بيانات",
   // KANAF-ORD-0002 B-10: أفعال تُسجَّل في الخادم وكانت تظهر بمفتاحها الإنجليزي
-  content_review: "مراجعة سريرية لمحتوى",
-  content_publish: "تشغيل محتوى",
-  content_unpublish: "إيقاف محتوى",
+  content_review: "مراجعة محتوى",
+  content_publish: "إظهار محتوى",
+  content_unpublish: "إخفاء محتوى",
   content_schedule: "جدولة نشر محتوى",
   content_bulk_publish: "نشر جماعي للمحتوى",
   notification_create: "إنشاء حملة إشعارات",
   notification_schedule: "جدولة حملة إشعارات",
   notification_send: "إرسال حملة إشعارات",
   notification_cancel: "إلغاء حملة إشعارات",
+  admin_account_created_direct: "إضافة حساب إدارة", admin_account_pages_changed: "تغيير صفحات مسؤول",
+  autorenew_disable: "إيقاف التجديد التلقائي لعضو", discount_code_create: "إنشاء كود خصم", discount_code_toggle: "تفعيل كود خصم أو إيقافه",
+  integration_connection_test: "فحص اتصال خدمة", integration_credential_set: "حفظ مفتاح خدمة", integration_credential_replace: "استبدال مفتاح خدمة", integration_credential_delete: "حذف مفتاح خدمة",
+  manual_subscription_edit: "تعديل اشتراك عضو", manual_subscription_grant: "منح اشتراك لعضو", member_purged: "حذف نهائي لحساب",
+  message_definition_edit: "تعديل نص رسالة", message_definition_reset: "إعادة رسالة إلى نصها الأصلي", message_test_sent: "إرسال رسالة تجريبية",
+  message_template_create: "إنشاء قالب بريد", message_template_edit: "تعديل قالب بريد", message_template_delete: "حذف قالب بريد",
+  payment_hold_dismiss: "إغلاق دفعة محجوزة", payment_hold_recheck: "إعادة فحص دفعة محجوزة", sanad_report_reviewed: "مراجعة بلاغ سند",
+  site_front_updated: "تعديل واجهة الموقع", system_error_cleared: "إزالة خطأ عولج",
+  user_avatar_set: "تغيير صورة عضو", user_avatar_delete: "حذف صورة عضو", user_password_set_by_admin: "تعيين كلمة مرور عضو", user_profile_edit: "تعديل بيانات عضو",
+  message_replied: "ردّ على رسالة تواصل",
   message_status_changed: "تغيير حالة رسالة تواصل",
 };
 
@@ -79,7 +92,15 @@ const ENTITY_LABEL = {
   invoice: "فاتورة", subscription: "اشتراك", campaign: "حملة", content: "محتوى",
   tax_settings: "بيانات ضريبية", billing_settings: "إعداد مالي",
   app_setting: "إعداد تشغيل", export: "تصدير", break_glass: "وصول طارئ",
-  contact_message: "رسالة تواصل",
+  contact_message: "رسالة تواصل", sanad_safety_report: "بلاغ سند", discount_code: "كود خصم",
+  integration_credential: "مفتاح خدمة", message_definition: "رسالة نظام", message_template: "قالب بريد", system_error: "خطأ نظام",
+};
+const ENTITY_LOOK = {
+  user: [UserIcon, "users"], admin_user: [UserCog, "admin-users"], plan: [Tag, "plans"], payment: [CreditCard, "billing"], invoice: [FileText, "invoices"],
+  subscription: [BadgeCheck, "subscribers"], campaign: [Megaphone, "notifications"], content: [BookOpen, "content"], tax_settings: [Landmark, "invoices"],
+  billing_settings: [Coins, "carts"], app_setting: [SlidersHorizontal, "settings"], export: [Download, "sent"], contact_message: [Mail, "messages"],
+  sanad_safety_report: [Flag, "crisis"], discount_code: [TicketPercent, "discounts"], integration_credential: [Plug, "integrations"],
+  message_definition: [LayoutTemplate, "templates"], message_template: [LayoutTemplate, "templates"], system_error: [Bug, "errors"],
 };
 
 /* الأفعال التي تستحق لوناً: نقل مال، أو تغيير من يقدر على ماذا. */
@@ -111,11 +132,11 @@ export default function AuditLog({ me, toast }) {
     <div>
       <PageTitle
         title="سجل الإجراءات"
-        subtitle="كل تغيير في حالة النظام: من نفّذه، ومن أي قيمة إلى أي قيمة، ومتى. لا يُعدَّل ولا يُحذف."
+        subtitle="كل تغيير في اللوحة: من نفّذه، ومتى، وما كان قبله وما صار بعده. لا يُعدَّل ولا يُحذف."
       >
         {can(me, "exports:audit") && (
           <a href={api.exportUrl("audit-log", { action, entity, from, to })}>
-            <Button size="sm" variant="ghost"><Download size={13} /> تصدير CSV</Button>
+            <Button variant="ghost"><Download size={15} /> تصدير</Button>
           </a>
         )}
       </PageTitle>
@@ -130,7 +151,7 @@ export default function AuditLog({ me, toast }) {
               ))}
             </Select>
           </Field>
-          <Field label="نوع الكيان">
+          <Field label="على ماذا">
             <Select value={entity} onChange={(e) => reset(setEntity)(e.target.value)}>
               <option value="">الكل</option>
               {(d?.facets?.entities || []).map((x) => (
@@ -148,10 +169,10 @@ export default function AuditLog({ me, toast }) {
         {state.loading ? (
           <div className="py-10 flex justify-center"><Spinner /></div>
         ) : rows.length === 0 ? (
-          <Empty>لا إجراءات مطابقة.</Empty>
+          <Empty icon={History}>لا إجراءات بهذا الاختيار.</Empty>
         ) : (
           <>
-            <Table head={["الوقت", "المسؤول", "الإجراء", "الكيان", "العميل", "السبب", ""]}>
+            <Table head={["الوقت", "المسؤول", "الإجراء", "على ماذا", "العضو", "التفاصيل", ""]}>
               {rows.map((r) => (
                 <React.Fragment key={r.id}>
                   <tr>
@@ -159,19 +180,15 @@ export default function AuditLog({ me, toast }) {
                     {/* KANAF-ORD-0023 ب-5: الفاعل بالاسم والبريد في عموده (كان البريد في التفاصيل المطويّة وحدها). */}
                     <Td><Actor id={r.admin_user_id} name={r.admin_name} email={r.admin_email} /></Td>
                     <Td>
-                      <Badge color={HIGH_STAKES.has(r.action) ? "amber" : "textMuted"}>
-                        {ACTION_LABEL[r.action] || r.action}
-                      </Badge>
+                      <span className="inline-flex items-center gap-2.5">
+                        <IconChip icon={(ENTITY_LOOK[r.entity] || [Settings2])[0]} tone={(ENTITY_LOOK[r.entity] || [0, "settings"])[1]} size={32} />
+                        <b style={{ color: HIGH_STAKES.has(r.action) ? C.amber : C.text }}>{ACTION_LABEL[r.action] || r.action}</b>
+                      </span>
                     </Td>
                     <Td>
                       {r.entity ? (
                         <span style={{ color: C.textMuted }}>
                           {ENTITY_LABEL[r.entity] || r.entity}
-                          {r.entity_id && (
-                            <span className="block text-[10px]" style={{ color: C.textFaint }}>
-                              {String(r.entity_id).slice(0, 18)}
-                            </span>
-                          )}
                         </span>
                       ) : "—"}
                     </Td>
@@ -179,8 +196,8 @@ export default function AuditLog({ me, toast }) {
                     <Td><span style={{ color: C.textMuted }}>{r.reason}</span></Td>
                     <Td>
                       <div className="flex justify-end">
-                        <button onClick={() => setOpen(open === r.id ? null : r.id)}>
-                          <ChevronDown size={14} color={C.textFaint}
+                        <button type="button" aria-expanded={open === r.id} aria-label="ما قبل وما بعد" className="inline-flex items-center justify-center rounded-lg" style={{ width: 40, height: 40, background: C.surfaceAlt }} onClick={() => setOpen(open === r.id ? null : r.id)}>
+                          <ChevronDown size={16} color={C.textFaint}
                             style={{ transform: open === r.id ? "rotate(180deg)" : "none" }} />
                         </button>
                       </div>
@@ -196,8 +213,9 @@ export default function AuditLog({ me, toast }) {
                           <ValueDiff oldValue={r.old_value} newValue={r.new_value} />
                           <div className="mt-2 pt-2 text-[10px] grid gap-1" style={{ borderTop: `1px solid ${C.line}`, color: C.textFaint }}>
                             <span>{r.admin_email}</span>
-                            {r.ip_address && <span>العنوان: {r.ip_address}</span>}
-                            {r.metadata && <span>إضافي: {JSON.stringify(r.metadata)}</span>}
+                            {r.entity_id && <span>المعرّف: <bdi dir="ltr">{r.entity_id}</bdi></span>}
+                            {r.ip_address && <span>عنوان الجهاز: <bdi dir="ltr">{r.ip_address}</bdi></span>}
+                            {r.metadata && <span>بيانات تقنية: <bdi dir="ltr">{JSON.stringify(r.metadata)}</bdi></span>}
                           </div>
                         </div>
                       </td>

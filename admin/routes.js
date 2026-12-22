@@ -14,6 +14,8 @@ import { generateAndStoreInvoice } from "../invoicing/generate.js";
 import { withDocumentSlot } from "../invoicing/slot.js";
 import { executeRefund } from "../payments/refund.js";
 import { billingRouter } from "./billing.js";
+import { messagesRouter } from "./messages.js";
+import { likeTerm } from "./filters.js";
 import { entitledSql, effectiveStatusSql } from "../billing/subscription.js";
 import { getGlobalDailyCap, riyadhDay } from "../assistant/daily-cap.js";
 import { getBillingSettings } from "../billing/config.js";
@@ -29,6 +31,7 @@ export const adminRouter = express.Router();
    واجهة.
    ============================================================ */
 adminRouter.use("/billing", billingRouter);
+adminRouter.use(messagesRouter); // رسائل التواصل والردّ عليها — KANAF-ORD-0053
 
 /* ============================================================
    ⚠️ حسابات الإدارة انتقلت إلى admin/accounts.js
@@ -477,6 +480,18 @@ adminRouter.get("/users", requireAdminAuth, requirePermission("users:view"), asy
     const limitParam = next(pageSize);
     const offsetParam = next(offset);
 
+    /* KANAF-ORD-0053 §1: أعداد المجموعات لكل الأعضاء — لا تتبع الفلتر (هي ما يُضغط لتطبيقه).
+       منفصلة ومجموعها الإجمالي: كل عضو في مجموعة واحدة. والشرط هو شرط فلتر الحالة/الاشتراك نفسه
+       (buildUserListFilter)، فالعدد على المربع هو عدد من تعرضهم القائمة بعد الضغط ومن تصلهم الرسالة. */
+    const base = buildUserListFilter({});
+    const { rows: [groups] } = await query(
+      `SELECT count(*)::int AS all,
+              count(*) FILTER (WHERE s.suspended_at IS NOT NULL)::int AS suspended,
+              count(*) FILTER (WHERE s.suspended_at IS NULL AND u.email_verified_at IS NULL)::int AS unverified,
+              count(*) FILTER (WHERE s.suspended_at IS NULL AND u.email_verified_at IS NOT NULL AND COALESCE(${entitledSql("sub")}, false))::int AS subscribers,
+              count(*) FILTER (WHERE s.suspended_at IS NULL AND u.email_verified_at IS NOT NULL AND NOT COALESCE(${entitledSql("sub")}, false))::int AS non_subscribers
+         ${base.fromAndJoins}`, base.params);
+
     const { rows: users } = await query(
       `SELECT u.id, u.name, u.email, u.created_at, u.email_verified_at,
               s.last_login_at, s.suspended_at,
@@ -501,7 +516,7 @@ adminRouter.get("/users", requireAdminAuth, requirePermission("users:view"), asy
     );
 
     res.json({
-      users, page, pageSize, total, activeTotal,
+      users, page, pageSize, total, activeTotal, groups,
       totalPages: Math.max(1, Math.ceil(total / pageSize)),
       filters: { ...filters, sort: req.query.sort || "created_at", dir: dir.toLowerCase() },
     });
@@ -528,8 +543,8 @@ adminRouter.get("/users", requireAdminAuth, requirePermission("users:view"), asy
    • **وجود صورة** لا الصورة نفسها: البايتات تُطلب من مسار مستقل
      يخزّنها المتصفح بـETag، فلا تُحمَّل مع كل فتح للصفحة.
 
-   • **حالة التذكير ووجود خطة** — قيمة تشغيلية للإدارة بلا أي
-     محتوى نفسي.
+   • **حالة التذكير** — قيمة تشغيلية للإدارة. (ووجود خطة أسبوعية
+     حُذف بقرار المالك 2026-12-22: لا يُعرض للإدارة ما يفعله العضو.)
 
    ============================================================
    🔒 الخصوصية — قراران مكتوبان لا مصادفة
@@ -574,17 +589,16 @@ adminRouter.get(
                 COALESCE(s.failed_login_count, 0) AS failed_login_count,
                 s.locked_until,
                 ${ACCOUNT_STATUS_SQL} AS account_status,
-                ${effectiveStatusSql("sub", "ss")} AS subscription_status,
+                -- بلا صفّ اشتراك: NULL لا «active» — الاشتقاق وحده يسقط إلى ELSE (KANAF-ORD-0053 §3).
+                CASE WHEN sub.id IS NULL THEN NULL ELSE ${effectiveStatusSql("sub", "ss")} END AS subscription_status,
                 sub.status AS subscription_stored_status,
                 sub.plan_id AS subscription_plan,
+                (SELECT sp.name FROM subscription_plans sp WHERE sp.plan_key = sub.plan_id) AS subscription_plan_name,
                 sub.current_period_end AS subscription_renews_at,
                 (av.user_id IS NOT NULL) AS has_photo,
                 to_char(rp.local_time, 'HH24:MI') AS reminder_local_time,
                 rp.timezone   AS reminder_timezone,
-                rp.last_sent_on AS reminder_last_sent_on,
-                -- وجود الخطة فقط. لا عمود من محتواها في هذا الاستعلام.
-                EXISTS (SELECT 1 FROM user_plans pl
-                         WHERE pl.user_id = u.id AND pl.status = 'active') AS has_active_plan
+                rp.last_sent_on AS reminder_last_sent_on
                 ${contactSelect}
            FROM users u
            LEFT JOIN user_auth_state s ON s.user_id = u.id
@@ -795,44 +809,9 @@ adminRouter.get(
   }
 );
 
-/* GET /admin/users/:id/sensitive?reason=...
-
-   يعيد **درجات** اليوميات ونتائج الفرز، خلف requireReasonAndLog التي
-   تكتب صف التدقيق قبل تشغيل هذا المعالج.
-
-   `daily_logs.note` كان مُنتقى هنا حتى ضُبط في المراجعة. هو وصف
-   المستخدم الحرّ لحالته النفسية — أخصّ حقل في هذه القاعدة، مصنَّف
-   D في 04_PRIVACY_CLASSIFICATION.md («لا يُعرض إطلاقاً»)، والوثيقة
-   نفسها كانت تقول إن لا استعلام إداري يختاره. كانت مصيبة في السياسة
-   ومخطئة في وصف الكود.
-
-   واللوحة لم تكن تعرضه — وهذا بالضبط سبب بقائه: الحقل الذي لا
-   تعرضه أي شاشة يظل يعبر الشبكة، ويستقر في ذاكرة المتصفح، ويظهر في
-   أي ملف HAR أو سجل وسيط بينهما. الإخفاء في الواجهة ليس منعاً.
-
-   و`tags` ذهب معه: التصنيف يسمح بالدرجات لأن «هل ما زال يستخدم
-   التطبيق؟» يُجاب بالأرقام؛ أما الوسوم فكلمات يكتبها المستخدم بنفسه
-   وتسرّب ما يسرّبه النص، أقصر فقط. */
-adminRouter.get(
-  "/users/:id/sensitive",
-  requireAdminAuth,
-  requirePermission("users:view_sensitive"),
-  requireUuidParam("id"),
-  requireReasonAndLog("view_sensitive_data"),
-  async (req, res) => {
-    try {
-      const userId = req.params.id;
-      const [{ rows: logs }, { rows: screenings }] = await Promise.all([
-        query(`SELECT mood, sleep, energy, logged_on FROM daily_logs WHERE user_id = $1 ORDER BY logged_on DESC LIMIT 30`, [userId]),
-        query(`SELECT kind, total, band_label, created_at FROM screenings WHERE user_id = $1 ORDER BY created_at DESC LIMIT 10`, [userId]),
-        // ملاحظة: screenings.answers (على مستوى البند) غير منتقاة هنا
-        // عمداً — الدرجة والنطاق يكفيان لغرض الدعم. رؤية الإجابات
-        // الخام لا تصل إلى الإدارة بأي مسار (الوصول الطارئ أُلغي).
-      ]);
-      res.json({ logs, screenings });
-    } catch (err) { fail(res, err, "admin/users:sensitive", req); }
-  }
-);
+/* قراءة درجات اليوميات ونتائج المقاييس لعضو بعينه حُذفت بقرار المالك 2026-12-22 (KANAF-ORD-0053 §2):
+   لا مسار إداري يقرأ daily_logs أو screenings لأحد — لا لأي دور، ولا للمالك. ومعها صلاحيتها.
+   الحارس: test-79. */
 
 /* POST /admin/users/:id/subscription/cancel  { reason, atPeriodEnd? }
 
@@ -1018,20 +997,24 @@ export function buildAuditFilter(reqQuery, tz = "Asia/Riyadh") {
 adminRouter.get("/access-log", requireAdminAuth, requirePermission("audit_log:view_reads"), async (req, res) => {
   try {
     const { page, pageSize, offset } = readPaging(req);
-    const targetUserId = UUID_RE.test(String(req.query.targetUserId || "")) ? req.query.targetUserId : null;
+    /* targetUserId: معرّف دقيق (رابط من ملف العضو). q: اسم المسؤول أو العضو أو بريد أيّهما.
+       معرّف مشوّه لا يُهمل فتظهر القائمة كلها كأنها نتيجته: يُعامل بحثاً عادياً. */
+    const raw = String(req.query.targetUserId || "").trim();
+    const targetUserId = UUID_RE.test(raw) ? raw : null;
+    const text = String(req.query.q || "").trim() || (targetUserId ? "" : raw);
+    const where = `($1::uuid IS NULL OR al.target_user_id = $1) AND ($2::text IS NULL OR au.name ILIKE $2 OR au.email ILIKE $2 OR tu.name ILIKE $2 OR tu.email ILIKE $2)`;
+    const from = `FROM admin_access_log al JOIN admin_users au ON au.id = al.admin_user_id LEFT JOIN users tu ON tu.id = al.target_user_id`; // ORD-0013 §4.2: الاسم رابط
+    const args = [targetUserId, text ? likeTerm(text.slice(0, 100)) : null];
 
     const [{ rows: countRows }, { rows }] = await Promise.all([
-      query(`SELECT count(*)::int AS n FROM admin_access_log al WHERE ($1::uuid IS NULL OR al.target_user_id = $1)`, [targetUserId]),
+      query(`SELECT count(*)::int AS n ${from} WHERE ${where}`, args),
       query(
         `SELECT al.id, al.action, al.reason, al.created_at, al.ip_address, al.target_user_id,
                 au.name AS admin_name, au.email AS admin_email, tu.name AS target_user_name
-           FROM admin_access_log al
-           JOIN admin_users au ON au.id = al.admin_user_id
-           LEFT JOIN users tu ON tu.id = al.target_user_id -- ORD-0013 §4.2: الاسم رابط
-          WHERE ($1::uuid IS NULL OR al.target_user_id = $1)
+           ${from} WHERE ${where}
           ORDER BY al.created_at DESC
-          LIMIT $2 OFFSET $3`,
-        [targetUserId, pageSize, offset]
+          LIMIT $3 OFFSET $4`,
+        [...args, pageSize, offset]
       ),
     ]);
 
@@ -1147,7 +1130,7 @@ function validatePlanFields(body, { partial }) {
 adminRouter.post("/plans", requireAdminAuth, requirePermission("plans:edit"), async (req, res) => {
   const reason = String(req.body?.reason || "").trim();
   try {
-    const { planKey, name, priceSar, durationDays, features, displayOrder } = req.body || {};
+    const { planKey, name, priceSar, durationDays } = req.body || {};
     // priceSar فارغ = Number("") = 0 — كان يُنشئ باقة مجانية بلا قصد
     if (!planKey || !name || priceSar === undefined || priceSar === null || String(priceSar).trim() === "" || !durationDays) {
       throw httpError(400, "planKey_name_priceSar_durationDays_required");
@@ -1531,60 +1514,6 @@ adminRouter.get(
       if (!note || !note.pdf_data) return res.status(404).json({ error: "not_found" });
       sendDocumentPdf(req, res, note.pdf_data, note.zatca_credit_note_number);
     } catch (err) { fail(res, err, "admin/credit-notes:pdf", req); }
-  }
-);
-
-/* ============================================================
-   رسائل التواصل
-   ============================================================ */
-
-adminRouter.get("/messages", requireAdminAuth, requirePermission("messages:view"), async (req, res) => {
-  try {
-    const { page, pageSize, offset } = readPaging(req, { defaultSize: 50, maxSize: 100 });
-    const status = ["unread", "read", "replied"].includes(String(req.query.status)) ? String(req.query.status) : null;
-
-    const [{ rows: countRows }, { rows }] = await Promise.all([
-      query(`SELECT count(*)::int AS n FROM contact_messages WHERE ($1::text IS NULL OR status = $1)`, [status]),
-      query(
-        `SELECT id, name, email, message, status, created_at FROM contact_messages
-          WHERE ($1::text IS NULL OR status = $1)
-          ORDER BY created_at DESC LIMIT $2 OFFSET $3`,
-        [status, pageSize, offset]
-      ),
-    ]);
-    const total = countRows[0].n;
-    res.json({ messages: rows, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)), filters: { status } });
-  } catch (err) { fail(res, err, "admin/messages:list", req); }
-});
-
-adminRouter.post(
-  "/messages/:id/status",
-  requireAdminAuth, requirePermission("messages:update_status"), requireUuidParam("id"),
-  async (req, res) => {
-    try {
-      const { status } = req.body || {};
-      if (!["unread", "read", "replied"].includes(status)) return res.status(400).json({ error: "invalid_status" });
-      /* سجل الإجراءات (KANAF-ORD-0002 B-10): الفاعل والحالة قبل/بعد فقط — لا نص الرسالة
-         ولا اسم المرسل ولا بريده. الحالة القديمة تُقرأ تحت قفل الصف في نفس المعاملة. */
-      const out = await withTransaction(async (client) => {
-        const { rows: b } = await client.query(`SELECT status FROM contact_messages WHERE id = $1 FOR UPDATE`, [req.params.id]);
-        if (!b[0]) return null;
-        const { rows } = await client.query(
-          `UPDATE contact_messages SET status = $1 WHERE id = $2 RETURNING id, status`, [status, req.params.id]
-        );
-        return { before: b[0].status, row: rows[0] };
-      });
-      if (!out) return res.status(404).json({ error: "not_found" });
-      if (out.before !== status) {
-        await logAdminAction({
-          adminUserId: req.admin.id, action: "message_status_changed",
-          entity: "contact_message", entityId: req.params.id,
-          oldValue: { status: out.before }, newValue: { status },
-          reason: "تغيير حالة رسالة تواصل", ipAddress: req.ip,
-        });
-      }
-      res.json(out.row);
-    } catch (err) { fail(res, err, "admin/messages:status", req); }
   }
 );
 

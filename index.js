@@ -6,6 +6,7 @@ import cookieParser from "cookie-parser";
 import rateLimit from "express-rate-limit";
 import Anthropic from "@anthropic-ai/sdk";
 import { adminRouter } from "./admin/routes.js";
+import { EMAIL_RE } from "./mail/address.js";
 import { userEditRouter } from "./admin/user-edit.js";
 import { ADMIN_MIN_PASSWORD_LENGTH } from "./admin/password-rule.js";
 import { subscribersRouter } from "./admin/subscribers.js";
@@ -436,7 +437,7 @@ function containsCrisisSignal(text = "") {
   return false;
 }
 
-const CHAT_SYSTEM_PROMPT = `أنت مساعد تثقيفي داعم داخل تطبيق للصحة النفسية اسمه «تنفس بحرية»، اسمك "رفيق". قواعدك صارمة ولا يجوز كسرها:
+const CHAT_SYSTEM_PROMPT = `أنت مساعد تثقيفي داعم داخل تطبيق للصحة النفسية اسمه «تنفس بحرية»، اسمك «سند». قواعدك صارمة ولا يجوز كسرها:
 1. لا تقدّم أبداً تشخيصاً طبياً قاطعاً. استخدم "الأعراض التي وصفتها تشبه نمط..." بدل "أنت مصاب بـ...".
 2. لا تذكر أي دواء أو جرعة إطلاقاً.
 3. لا تقدّم "خطة علاجية" متكاملة. قدّم خطوة أو خطوتين دعم ذاتي فوريتين بسيطتين، وأحل الباقي لأخصائي مرخّص.
@@ -789,8 +790,11 @@ app.use("/api/auth", authRouter);
 --------------------------------------------------------- */
 app.post("/api/contact", async (req, res) => {
   try {
-    const { name, email, message } = req.body || {};
-    if (!name || !email || !message) return res.status(400).json({ error: "name, email, and message are required" });
+    const text = (v, max) => (typeof v === "string" ? v.trim().slice(0, max) : "");
+    const name = text(req.body?.name, 200).replace(/\s+/g, " "), email = text(req.body?.email, 200), message = text(req.body?.message, 5000);
+    if (!name || !email || !message) return res.status(400).json({ error: "contact_fields_required" });
+    // عنوان واحد صحيح: الردّ من اللوحة يخرج إليه (KANAF-ORD-0053)
+    if (!EMAIL_RE.test(email)) return res.status(400).json({ error: "invalid_email" });
 
     /* ---------------------------------------------------------
        كان هذا المسار يرسل بريداً ويرد { ok: true } **بلا كتابة صف
@@ -803,7 +807,7 @@ app.post("/api/contact", async (req, res) => {
     const { rows } = await query(
       `INSERT INTO contact_messages (name, email, message)
        VALUES ($1, $2, $3) RETURNING id, created_at`,
-      [String(name).trim().slice(0, 200), String(email).trim().slice(0, 200), String(message).trim().slice(0, 5000)]
+      [name, email, message]
     );
 
     try {

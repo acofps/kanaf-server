@@ -551,8 +551,8 @@ let scheduledId = null;
   const adminView = await get(`/admin/users/${alice.id}/sensitive?reason=اختبار خصوصية المرحلة 4`);
   const adminSees = JSON.stringify(adminView.body).includes(secret);
 
-  log("28. نص الدفتر يظهر لصاحبه ولا يظهر في المسار الإداري الحساس",
-    userSees && !adminSees, `user=${userSees} admin=${adminSees}`);
+  log("28. نص الدفتر يظهر لصاحبه، والمسار الإداري الحساس محذوف (404)",
+    userSees && !adminSees && adminView.status === 404, `user=${userSees} admin=${adminSees}`);
 }
 
 /* ------------------------------------------------------------
@@ -587,38 +587,9 @@ let scheduledId = null;
   const body = JSON.stringify(view.body);
   const leaksNote = body.includes(noteSecret);
   const leaksTag = body.includes(tagSecret);
-  // الدرجات يجب أن تبقى — المطلوب حذف النص لا تعطيل المسار.
-  const keepsScores = Array.isArray(view.body?.logs)
-    && view.body.logs.some((l) => l.mood === 3 && l.sleep === 4 && l.energy === 3);
-
-  log("28-ب. نص اليومية ووسومها لا يصلان إلى المسار الإداري، والدرجات تبقى",
-    written.status === 201 && ownerSees && !leaksNote && !leaksTag && keepsScores,
-    `owner=${ownerSees} note=${leaksNote} tag=${leaksTag} scores=${keepsScores}`);
-}
-
-/* ------------------------------------------------------------
-   29) الوصول للبيانات الحساسة يُسجَّل دائماً — وبلا سبب مكتوب صار سبباً تلقائياً (ملحق KANAF-ORD-0013، القرار 1)
-   ------------------------------------------------------------ */
-{
-  CURRENT_ADMIN = adminUser;
-  const noReason = await get(`/admin/users/${alice.id}/sensitive`);
-  const { rows } = await query(
-    `SELECT count(*)::int AS n, max(reason) FILTER (WHERE reason = 'عرض بيانات المتابعة الحسّاسة في ملف العميل') AS auto FROM admin_access_log
-     WHERE admin_user_id = $1 AND target_user_id = $2 AND action = 'view_sensitive_data'`,
-    [adminUser.id, alice.id]
-  );
-  log("29. قراءة البيانات الحساسة بلا سبب مكتوب: تنجح، ومسجَّلة في سجل الوصول بسبب تلقائي غير فارغ",
-    noReason.status === 200 && rows[0].n >= 1 && rows[0].auto === "عرض بيانات المتابعة الحسّاسة في ملف العميل");
-}
-
-/* ------------------------------------------------------------
-   30) support لا يصل البيانات الحساسة إطلاقاً
-   ------------------------------------------------------------ */
-{
-  const support = await makeAdmin("support");
-  CURRENT_ADMIN = support;
-  const r = await get(`/admin/users/${alice.id}/sensitive?reason=محاولة`);
-  log("30. صلاحية support لا تصل البيانات الحساسة (403)", r.status === 403, `status=${r.status}`);
+  log("28-ب. نص اليومية ووسومها لا يصلان إلى المسار الإداري، والمسار محذوف",
+    written.status === 201 && ownerSees && !leaksNote && !leaksTag && view.status === 404,
+    `owner=${ownerSees} note=${leaksNote} tag=${leaksTag} status=${view.status}`);
 }
 
 /* ------------------------------------------------------------

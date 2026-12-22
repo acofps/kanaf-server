@@ -1,7 +1,7 @@
 import express from "express";
 import { query, withTransaction } from "../db/pool.js";
 import { requireAdminAuth, requirePermission, requireUuidParam, logAdminAction } from "./middleware.js";
-import { getAdminCatalog, recordContentChange } from "../content/catalog.js";
+import { getAdminCatalog, getAdminCatalogCounts, recordContentChange } from "../content/catalog.js";
 import { serverError } from "../ops/http-errors.js";
 
 export const adminContentRouter = express.Router();
@@ -57,6 +57,7 @@ adminContentRouter.get("/content", requireAdminAuth, requirePermission("content:
       status: req.query.status || null,
       search: (req.query.search || "").trim() || null,
       published,
+      state: String(req.query.state || "") || null,
       limit,
       offset,
     });
@@ -70,7 +71,7 @@ adminContentRouter.get("/content", requireAdminAuth, requirePermission("content:
 
        `items` هو الاسم الجديد، و`content` يشير إلى نفس المصفوفة
        حتى تُبنى اللوحة من جديد. */
-    res.json({ ...result, content: result.items });
+    res.json({ ...result, content: result.items, counts: await getAdminCatalogCounts() });
   } catch (err) {
     return serverError(res, err, "admin/content:list", req);
   }

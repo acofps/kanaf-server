@@ -96,7 +96,6 @@ export const PERMISSION_CATALOG = {
      ودمجه في users:view كان سيعطيه لأربعة أدوار دفعة واحدة.
      ------------------------------------------------------------ */
   "users:view_contact":       "رقم جوال المستخدم ودولته — بيان تعريفي، للمالك وحده",
-  "users:view_sensitive":     "درجات اليوميات ونتائج الفرز — بسبب مكتوب يُسجَّل",
   "users:view_actions":       "سجل الإجراءات الإدارية على مستخدم بعينه",
   "users:suspend":            "تعليق حساب ورفع التعليق",
   /* KANAF-ORD-0013 §4.3: تعديل الملف. لا يفتح المحجوب (D-ADM-01): نص اليومية والدفاتر
@@ -106,7 +105,8 @@ export const PERMISSION_CATALOG = {
 
   /* --- الرسائل --- */
   "messages:view":            "رسائل التواصل الواردة",
-  "messages:update_status":   "تغيير حالة الرسالة (مقروءة/مُجاب عليها)",
+  "messages:update_status":   "تغيير حالة الرسالة (مقروءة/أُجيبت)",
+  "messages:reply":           "الردّ على رسالة تواصل بالبريد من اللوحة",
 
   /* --- المحتوى --- */
   "content:view":             "تصفّح كتالوج المحتوى وتفاصيله",
@@ -241,7 +241,7 @@ const MATRIX = {
   support: [
     "overview:view",
     "users:view",
-    "messages:view", "messages:update_status",
+    "messages:view", "messages:update_status", "messages:reply",
     "plans:view",
     "subscriptions:view", "payments:view", "billing:view_user",
   ],
@@ -282,8 +282,8 @@ const MATRIX = {
   */
   admin: [
     "overview:view", "overview:view_revenue",
-    "users:view", "users:view_sensitive", "users:view_actions", "users:suspend", "users:edit",
-    "messages:view", "messages:update_status",
+    "users:view", "users:view_actions", "users:suspend", "users:edit",
+    "messages:view", "messages:update_status", "messages:reply",
     "content:view", "content:edit_presentation", "content:review",
     "content:toggle_launch", "content:schedule", "content:change_tier",
     "notifications:view", "notifications:create", "notifications:send", "notifications:view_sent", "carts:view", "discounts:view", "discounts:edit",
@@ -367,10 +367,10 @@ export const PANEL_PAGES = [
 
 export const PERMISSION_PAGES = {
   "overview:view": ["overview"], "overview:view_revenue": ["overview"],
-  "users:view": ["users"], "users:view_contact": ["users"], "users:view_sensitive": ["users"],
+  "users:view": ["users"], "users:view_contact": ["users"],
   "users:view_actions": ["users"], "users:suspend": ["users"], "users:edit": ["users"],
   "billing:view_user": ["users"], "exports:users": ["users"],
-  "messages:view": ["messages"], "messages:update_status": ["messages"],
+  "messages:view": ["messages"], "messages:update_status": ["messages"], "messages:reply": ["messages"],
   "notifications:view_sent": ["sent"],
   "content:view": ["content"], "content:edit_presentation": ["content"], "content:review": ["content"],
   "content:toggle_launch": ["content"], "content:schedule": ["content"], "content:change_tier": ["content"], "content:bulk_publish": ["content"],

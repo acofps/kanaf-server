@@ -1,13 +1,12 @@
 import React, { useEffect, useLayoutEffect, useState, useCallback } from "react";
 import {
-  LayoutDashboard, Users as UsersIcon, Mail, BookOpen, Bell, CreditCard,
-  FileText, UserCog, ScrollText, LogOut, Menu, X,
-  SlidersHorizontal, History, Wallet, Sun, Moon, Send, ShoppingCart, TicketPercent, Plug, BadgeCheck, Bug, UserMinus, LayoutTemplate, Flag,
+  LogOut, Menu, X, Sun, Moon,
 } from "lucide-react";
 import { api } from "./api.js";
 import { C, ROLE_LABEL, can, canAny, sectionTone, readTheme, applyTheme } from "./theme.js";
 import { Spinner } from "./ui.jsx";
 import { Link, navigate, useSegments } from "./router.js";
+import { SECTIONS } from "./sections.js";
 
 import Login from "./pages/Login.jsx";
 import Overview from "./pages/Overview.jsx";
@@ -17,7 +16,7 @@ import Content from "./pages/Content.jsx";
 import Notifications from "./pages/Notifications.jsx";
 import Plans from "./pages/Plans.jsx";
 import Invoices from "./pages/Invoices.jsx";
-import Billing, { BILLING_PERMS } from "./pages/Billing.jsx";
+import Billing from "./pages/Billing.jsx";
 import AdminUsers from "./pages/AdminUsers.jsx";
 import AccessLog from "./pages/AccessLog.jsx";
 import AuditLog from "./pages/AuditLog.jsx";
@@ -59,32 +58,13 @@ const GROUPS = [
   { key: "gov",   label: "الحوكمة" },
 ];
 
+const BADGE = {
+  "sanad-reports": { testid: "sanad-open-badge", style: { background: C.crisisSoft, color: C.crisis }, say: (n) => `بلاغات لم تُراجَع: ${n}` },
+  messages: { testid: "messages-unread-badge", style: { background: C.teal, color: C.onAccent }, say: (n) => `رسائل غير مقروءة: ${n}` },
+};
+
 export const PANEL_TITLE = "لوحة تنفس بحرية";
 
-const SECTIONS = [
-  { key: "overview",     group: "watch", label: "نظرة عامة",     icon: LayoutDashboard,   perms: ["overview:view"] },
-  { key: "users",        group: "watch", label: "المستخدمون",     icon: UsersIcon,         perms: ["users:view"] },
-  { key: "messages",     group: "watch", label: "الرسائل",        icon: Mail,              perms: ["messages:view"] },
-  { key: "sent",         group: "watch", label: "الرسائل المرسلة", icon: Send,              perms: ["notifications:view_sent"] },
-  { key: "content",      group: "ops",   label: "المحتوى",        icon: BookOpen,          perms: ["content:view"] },
-  { key: "notifications",group: "ops",   label: "الإشعارات والتسويق", icon: Bell,          perms: ["notifications:view"] },
-  { key: "carts",        group: "ops",   label: "السلات المتروكة", icon: ShoppingCart,      perms: ["carts:view"] },
-  { key: "plans",        group: "ops",   label: "الباقات",        icon: CreditCard,        perms: ["plans:view"] },
-  { key: "subscribers",  group: "ops",   label: "الاشتراكات",     icon: BadgeCheck,        perms: ["subscriptions:view"] }, // KANAF-ORD-0013 §6
-  { key: "cancelled-members", group: "watch", label: "الأعضاء الملغون", icon: UserMinus,      perms: ["members:view_cancelled"] }, // KANAF-ORD-0013 §8
-  { key: "sanad-reports", group: "watch", label: "بلاغات سند",    icon: Flag,              perms: ["sanad_reports:view"] }, // KANAF-ORD-0042 §2 — للمالك
-  { key: "discounts",    group: "ops",   label: "أكواد الخصم",    icon: TicketPercent,     perms: ["discounts:view"] },
-  { key: "invoices",     group: "ops",   label: "الفواتير",       icon: FileText,          perms: ["invoices:view", "credit_notes:view"] },
-  // KANAF-ORD-0001 R15-09 — الشاشات المالية التي كانت مبنية في الخادم بلا واجهة
-  { key: "billing",      group: "ops",   label: "المالية",        icon: Wallet,            perms: BILLING_PERMS },
-  { key: "settings",     group: "gov",   label: "الإعدادات",      icon: SlidersHorizontal, perms: ["billing_settings:view", "tax_settings:view", "app_settings:view"] },
-  { key: "integrations", group: "gov",   label: "التكاملات",      icon: Plug,              perms: ["integrations:manage"] },
-  { key: "admin-users",  group: "gov",   label: "حسابات الإدارة", icon: UserCog,           perms: ["admins:view"] },
-  { key: "audit-log",    group: "gov",   label: "سجل الإجراءات",  icon: History,           perms: ["audit_log:view_actions"] },
-  { key: "access-log",   group: "gov",   label: "سجل الوصول",     icon: ScrollText,        perms: ["audit_log:view_reads"] },
-  { key: "templates",    group: "gov",   label: "قوالب الرسائل",  icon: LayoutTemplate,    perms: ["app_settings:view"] }, // KANAF-ORD-0013 §9
-  { key: "errors",       group: "gov",   label: "أخطاء النظام",   icon: Bug,               perms: ["errors:view"] }, // KANAF-ORD-0013 §11
-];
 
 /* زر الوضع — الفاتح افتراضي، والاختيار يُحفظ في هذا المتصفّح وحده. */
 function ThemeToggle({ mode, onToggle }) {
@@ -147,18 +127,23 @@ export default function App() {
 
   const allowed = SECTIONS.filter((s) => canAny(me, s.perms));
 
-  /* KANAF-ORD-0042 §2: بلاغ سلامة لا يفتحه أحد هو العطل نفسه طبقةً أعمق — فعدد ما لم
-     يُراجَع يظهر شارةً بجانب «بلاغات سند» في القائمة، ويُحدَّث مع كل تنقّل وبعد «رُوجع». */
-  const [sanadOpen, setSanadOpen] = useState(0);
+  /* عدد ما ينتظر المالك شارةً بجانب قسمه: بلاغات سند التي لم تُراجَع (KANAF-ORD-0042 §2 — بلاغ لا يفتحه
+     أحد هو العطل نفسه طبقةً أعمق)، والرسائل غير المقروءة. يُحدَّث مع كل تنقّل وبعد كل تغيير في القسمين. */
+  const [open, setOpen] = useState({});
   const canSanad = Boolean(me) && can(me, "sanad_reports:view");
+  const canMessages = Boolean(me) && can(me, "messages:view");
   useEffect(() => {
-    if (!canSanad) return undefined;
     let live = true;
-    const load = () => api.sanadReportsSummary().then((r) => { if (live) setSanadOpen(r.open || 0); }).catch(() => {});
+    const put = (key, n) => { if (live) setOpen((o) => ({ ...o, [key]: n || 0 })); };
+    const load = () => {
+      if (canSanad) api.sanadReportsSummary().then((r) => put("sanad-reports", r.open)).catch(() => {});
+      if (canMessages) api.messagesSummary().then((r) => put("messages", r.unread)).catch(() => {});
+    };
     load();
-    window.addEventListener("tanfs-admin-sanad-reports-changed", load);
-    return () => { live = false; window.removeEventListener("tanfs-admin-sanad-reports-changed", load); };
-  }, [canSanad, section]);
+    const events = ["tanfs-admin-sanad-reports-changed", "tanfs-admin-messages-changed"];
+    events.forEach((e) => window.addEventListener(e, load));
+    return () => { live = false; events.forEach((e) => window.removeEventListener(e, load)); };
+  }, [canSanad, canMessages, section]);
 
   /* قسم غير معروف أو خارج الصلاحية: إلى أول مسموح، بلا إضافة إلى سجلّ «رجوع». */
   useEffect(() => {
@@ -270,9 +255,9 @@ export default function App() {
                             <Icon size={16} strokeWidth={1.75} color={tone.fg} />
                           </span>
                           {s.label}
-                          {s.key === "sanad-reports" && sanadOpen > 0 && (
-                            <span data-testid="sanad-open-badge" className="mr-auto text-[10px] font-bold px-1.5 py-0.5 rounded-full"
-                              style={{ background: C.crisisSoft, color: C.crisis }} aria-label={`${sanadOpen} بلاغ لم يُراجَع`}>{sanadOpen}</span>
+                          {open[s.key] > 0 && BADGE[s.key] && (
+                            <span data-testid={BADGE[s.key].testid} className="mr-auto text-[11px] font-bold px-2 py-0.5 rounded-full"
+                              style={BADGE[s.key].style} aria-label={BADGE[s.key].say(open[s.key])}>{open[s.key]}</span>
                           )}
                         </Link>
                       );

@@ -1,3 +1,4 @@
+import { likeTerm } from "./filters.js";
 import express from "express";
 import { channelAvailability, unavailableChannels } from "../notifications/channels.js";
 import { query } from "../db/pool.js";
@@ -70,11 +71,12 @@ adminNotificationsRouter.get("/notifications", requireAdminAuth, requirePermissi
 
     const where = [];
     const params = [];
-    if (req.query.status) { params.push(req.query.status); where.push(`c.status = $${params.length}`); }
+    if (req.query.status === "issues") where.push(`c.status IN ('failed', 'partially_failed')`); // «تعثّرت»: فشلت كلها أو بعضها
+    else if (req.query.status) { params.push(req.query.status); where.push(`c.status = $${params.length}`); }
     if (req.query.audience) { params.push(req.query.audience); where.push(`c.audience = $${params.length}`); }
     if (req.query.channel) { params.push(req.query.channel); where.push(`$${params.length} = ANY(c.channels)`); }
     if ((req.query.search || "").trim()) {
-      params.push(`%${req.query.search.trim()}%`);
+      params.push(likeTerm(req.query.search.trim()));
       where.push(`(c.title ILIKE $${params.length} OR c.body ILIKE $${params.length})`);
     }
     const whereSql = where.length ? `WHERE ${where.join(" AND ")}` : "";
@@ -96,7 +98,12 @@ adminNotificationsRouter.get("/notifications", requireAdminAuth, requirePermissi
       params.slice(0, params.length - 2)
     );
 
-    res.json({ campaigns: rows, total: countRows[0].total, limit, offset });
+    const { rows: [counts] } = await query(
+      `SELECT count(*)::int AS all, count(*) FILTER (WHERE status = 'sent')::int AS sent,
+              count(*) FILTER (WHERE status = 'scheduled')::int AS scheduled, count(*) FILTER (WHERE status = 'draft')::int AS draft,
+              count(*) FILTER (WHERE status IN ('failed', 'partially_failed'))::int AS issues
+         FROM notification_campaigns`);
+    res.json({ campaigns: rows, counts, total: countRows[0].total, limit, offset });
   } catch (err) {
     return serverError(res, err, "admin/notifications:list", req);
   }

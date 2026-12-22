@@ -65,11 +65,6 @@ try {
   a = await lastAction("plan_price_changed");
   ok("A7 تعديل سعر باقة بلا سبب → 200؛ السعر قبل 9 وبعد 11 بسبب تلقائي", r.status === 200 && a.reason === "تعديل باقة من اللوحة" && Number(a.old_value.price_sar) === 9 && Number(a.new_value.price_sar) === 11, JSON.stringify(a));
 
-  /* ---------- R) القراءة الحسّاسة ---------- */
-  r = await call("GET", `/admin/users/${u.id}/sensitive`);
-  const { rows: [acc] } = await query(`SELECT reason, ip_address FROM admin_access_log WHERE action = 'view_sensitive_data' AND target_user_id = $1 ORDER BY created_at DESC LIMIT 1`, [u.id]);
-  ok("R1 عرض البيانات الحسّاسة بلا سبب → 200، ومسجَّل في سجل الوصول بسبب تلقائي وIP", r.status === 200 && acc?.reason === "عرض بيانات المتابعة الحسّاسة في ملف العميل" && Boolean(acc.ip_address), JSON.stringify(acc));
-
   /* ---------- C) كل مسار كتابة له نصّ ---------- */
   const SKIP = new Set(["/auth/login", "/auth/refresh", "/auth/logout", "/setup/accept", "/discount-codes/check", "/notifications", "/broadcasts",
     "/notifications-scheduler/sweep", "/message-catalog/:key/preview", "/message-catalog/:key/test-send", "/messages/:id/status"]);

@@ -44,6 +44,11 @@ export const ERROR_AR = {
   invalid_assistant_policy: "القيمة يجب أن تكون all_verified أو plus_only.",
   /* KANAF-ORD-0013 §4.3 */
   email_taken: "هذا البريد مسجّل لحساب آخر.",
+  reply_required: "اكتب نصّ الرد أولاً.",
+  reply_too_long: "الرد أطول من 5000 حرف.",
+  sender_email_invalid: "البريد الذي كتبه المرسل غير صالح — لا يمكن الرد عليه بالبريد.",
+  reply_already_sent: "هذا الرد أُرسل قبل لحظات — لم يُكرَّر.",
+  reply_not_sent: "لم يخرج البريد — رفضه خادم البريد أو تعذّر الوصول إليه. النص محفوظ مع الرسالة، أعد المحاولة بعد قليل.",
   invalid_email: "صيغة البريد غير صحيحة.",
   invalid_name: "الاسم مطلوب، وبحد أقصى 80 حرفاً.",
   invalid_saudi_phone: "الرقم السعودي تسع خانات ويبدأ بـ5، بلا الصفر ولا مفتاح الدولة.",
@@ -227,6 +232,14 @@ export const ERROR_AR = {
 };
 
 /** فاصل الرمز في نصّ الخطأ — يرسمه ErrorBar بخط صغير. */
+/* رموز التسليم التي يكتبها الخادم في سجل الرسائل (notifications/) — تُقرأ في «الرسائل المرسلة» وتفاصيل الحملة. */
+const DELIVERY_AR = {
+  mail_not_configured: "البريد غير مضبوط على الخادم", push_not_configured: "إشعارات الجهاز غير مضبوطة على الخادم", no_push_subscription: "العضو لم يفعّل إشعارات جهازه",
+  marketing_opt_out: "العضو أوقف الرسائل التسويقية", no_phone: "لا رقم جوال للعضو", send_error: "رفض المزوّد الإرسال أو تعذّر الوصول إليه",
+  channel_disabled: "القناة موقوفة", sms_provider_not_configured: "مزوّد الرسائل النصية غير مضبوط", whatsapp_not_configured: "واتساب غير مضبوط", unknown_channel: "قناة غير معروفة",
+};
+export const deliveryReason = (code) => DELIVERY_AR[code] || ERROR_AR[code] || null;
+
 export const CODE_MARK = " · رمز: ";
 
 /** النص العربي لردّ خطأ من الخادم. */

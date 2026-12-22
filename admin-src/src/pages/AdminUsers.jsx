@@ -1,10 +1,10 @@
 import React, { useState } from "react";
-import { UserPlus, Pencil, Send, KeyRound, Copy, Check } from "lucide-react";
+import { UserPlus, Pencil, Send, KeyRound, Copy, Check, UsersRound, UserCheck, UserX, ShieldCheck, LogIn, CalendarPlus, AlertTriangle } from "lucide-react";
 import { api } from "../api.js";
-import { C, ROLE_LABEL, ROLE_HINT, can, fmtDateTime } from "../theme.js";
+import { C, ROLE_LABEL, ROLE_HINT, can, fmtDate, fmtDateTime } from "../theme.js";
 import {
-  Card, PageTitle, Button, Badge, Field, Input, Select, Textarea, Spinner, Empty,
-  ErrorBar, Modal, Screen, Table, Td, useAsync,
+  PageTitle, Button, Badge, Field, Input, Select, Spinner, Empty,
+  ErrorBar, Modal, Screen, Tiles, InitialAvatar, Notice, useAsync,
 } from "../ui.jsx";
 import { Link, navigate } from "../router.js";
 
@@ -87,63 +87,54 @@ export default function AdminUsers({ me, toast, route = [] }) {
     <div>
       <PageTitle
         title="حسابات الإدارة"
-        subtitle="الصلاحية تُطبَّق في الخادم لا بإخفاء الأزرار. وكل تغيير هنا يُسجَّل باسمك وبالقيمتين قبل وبعد."
+        subtitle="من يدخل هذه اللوحة، وما يراه فيها. كل تغيير هنا يُسجَّل باسمك."
       >
         {canInvite && (
           <div className="flex gap-2">
-            <Link to="/admin-users/new"><Button size="sm"><UserPlus size={13} /> إضافة</Button></Link>
-            <Link to="/admin-users/invite"><Button size="sm" variant="ghost"><Send size={13} /> دعوة حساب</Button></Link>
+            <Link to="/admin-users/new"><Button><UserPlus size={16} /> إضافة</Button></Link>
+            <Link to="/admin-users/invite"><Button variant="ghost"><Send size={15} /> دعوة بالبريد</Button></Link>
           </div>
         )}
       </PageTitle>
 
-      <Card>
-        <ErrorBar error={state.error} />
-        {state.loading ? (
-          <div className="py-8 flex justify-center"><Spinner /></div>
-        ) : rows.length === 0 ? (
-          <Empty>لا حسابات.</Empty>
-        ) : (
-          <Table head={["الاسم", "البريد", "الصلاحية", "الحالة", "الإنشاء", "آخر دخول", ""]}>
+      <Tiles items={[
+        { key: "all", label: "كل الحسابات", value: state.data && rows.length, icon: UsersRound, tone: "admin-users" },
+        { key: "on", label: "نشطة", value: state.data && rows.filter((a) => a.account_state === "active").length, icon: UserCheck, tone: "green" },
+        { key: "wait", label: "دعوات لم تُقبل", value: state.data && rows.filter((a) => /^invite/.test(a.account_state)).length, icon: Send, tone: "amber" },
+        { key: "off", label: "معطّلة", value: state.data && rows.filter((a) => a.account_state === "deactivated").length, icon: UserX, tone: "crisis" },
+      ]} />
+      <ErrorBar error={state.error} />
+      {state.loading && !state.data ? <div className="py-8 flex justify-center"><Spinner /></div>
+        : rows.length === 0 ? <div className="panel"><Empty icon={UsersRound}>لا حسابات.</Empty></div>
+        : (
+          <div className="cards">
             {rows.map((a) => {
               const st = STATE_LABEL[a.account_state] || STATE_LABEL.deactivated;
               return (
-                <tr key={a.id}>
-                  <Td className="font-bold">
-                    {a.name}
-                    {a.id === me?.id && <span className="mr-2"><Badge color="teal">أنت</Badge></span>}
-                  </Td>
-                  <Td>{a.email}</Td>
-                  <Td>
-                    <Badge color={a.role === "owner" ? "amber" : a.role === "accountant" ? "teal" : "textMuted"}>
-                      {ROLE_LABEL[a.role] || a.role}
-                    </Badge>
-                  </Td>
-                  <Td><Badge color={st.color}>{st.label}</Badge></Td>
-                  <Td>{fmtDateTime(a.created_at)}</Td>
-                  <Td>{a.last_login_at ? fmtDateTime(a.last_login_at) : "—"}</Td>
-                  <Td>
-                    <div className="flex justify-end gap-1.5">
-                      {canInvite && a.account_state !== "active" && (
-                        <Button size="sm" variant="ghost"
-                          onClick={() => setEditing({ ...a, mode: "resend" })}><Send size={12} /></Button>
-                      )}
-                      {canInvite && a.account_state === "active" && (
-                        <Button size="sm" variant="ghost"
-                          onClick={() => setEditing({ ...a, mode: "reset" })}><KeyRound size={12} /></Button>
-                      )}
-                      {can(me, "admins:change_role") && (
-                        <Link to={`/admin-users/${a.id}/edit`}><Button size="sm" variant="ghost"><Pencil size={12} /> تعديل</Button></Link>
-                      )}
+                <article key={a.id} className="row-card" data-testid="admin-card">
+                  <div className="flex items-start gap-3">
+                    <InitialAvatar id={a.id} name={a.name} size={46} />
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-[15px] font-bold" style={{ color: C.text }}>{a.name}{a.id === me?.id && <span className="mr-2"><Badge color="teal">أنت</Badge></span>}</h3>
+                      <p className="text-[12px] truncate" dir="ltr" style={{ color: C.textMuted, textAlign: "right" }}>{a.email}</p>
                     </div>
-                  </Td>
-                </tr>
+                    <Badge color={st.color}>{st.label}</Badge>
+                  </div>
+                  <dl className="grid gap-1.5 my-4 text-[13px]" style={{ color: C.textMuted }}>
+                    <div className="flex items-center gap-2"><ShieldCheck size={15} /><dt>الدور:</dt><dd className="font-bold" style={{ color: C.text }}>{ROLE_LABEL[a.role] || a.role}{Array.isArray(a.page_grants) ? " (صفحات محددة)" : ""}</dd></div>
+                    <div className="flex items-center gap-2"><LogIn size={15} /><dt>آخر دخول:</dt><dd style={{ color: C.text }}>{a.last_login_at ? fmtDateTime(a.last_login_at) : "لم يدخل بعد"}</dd></div>
+                    <div className="flex items-center gap-2"><CalendarPlus size={15} /><dt>أُنشئ:</dt><dd style={{ color: C.text }}>{fmtDate(a.created_at)}</dd></div>
+                  </dl>
+                  <div className="flex gap-1.5 pt-3 mt-auto flex-wrap" style={{ borderTop: `1px solid ${C.lineSoft}` }}>
+                    {can(me, "admins:change_role") && <Link to={`/admin-users/${a.id}/edit`}><Button size="sm" variant="soft"><Pencil size={14} /> تعديل</Button></Link>}
+                    {canInvite && a.account_state !== "active" && <Button size="sm" variant="ghost" onClick={() => setEditing({ ...a, mode: "resend" })}><Send size={14} /> أعد إرسال الدعوة</Button>}
+                    {canInvite && a.account_state === "active" && <Button size="sm" variant="ghost" onClick={() => setEditing({ ...a, mode: "reset" })}><KeyRound size={14} /> كلمة مرور جديدة</Button>}
+                  </div>
+                </article>
               );
             })}
-          </Table>
+          </div>
         )}
-      </Card>
-
 
       {(editing?.mode === "resend" || editing?.mode === "reset") && (
         <CredentialLink admin={editing} mode={editing.mode}
@@ -181,7 +172,7 @@ function LinkModal({ url, emailed, hours, to, onClose }) {
         </p>
       ) : (
         <p className="text-xs leading-6 mb-3 rounded-xl px-3 py-2" style={{ background: C.amberSoft, color: C.amber }}>
-          ⚠️ تعذّر إرسال البريد. الحساب أُنشئ والرابط صالح — سلّمه بنفسك لصاحبه.
+          تعذّر إرسال البريد. الحساب أُنشئ والرابط صالح، فسلّمه بنفسك لصاحبه.
         </p>
       )}
 
@@ -221,7 +212,7 @@ function InviteAdmin({ roles, onClose, onDone }) {
 
   return (
     <Screen title="دعوة حساب إدارة" back="/admin-users" backLabel="حسابات الإدارة">
-      <div className="grid gap-3">
+      <div className="grid gap-3" style={{ maxWidth: 640 }}>
         <Field label="الاسم"><Input value={name} onChange={(e) => setName(e.target.value)} /></Field>
         <Field label="البريد" hint="يصله رابط لمرة واحدة يختار به كلمة مروره بنفسه.">
           <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -273,12 +264,9 @@ function EditAdmin({ admin, roles, pages, isSelf, canPages, onClose, onDone }) {
 
   return (
     <Screen title={`تعديل: ${admin.name}`} back="/admin-users" backLabel="حسابات الإدارة">
-      <div className="grid gap-3">
+      <div className="grid gap-3" style={{ maxWidth: 640 }}>
         {isSelf && (
-          <p className="text-[11px] leading-6 rounded-xl px-3 py-2" style={{ background: C.amberSoft, color: C.amber }}>
-            ⚠️ لا تقدر تغيّر دورك ولا تعطّل نفسك. مسؤول يخفض دوره بالخطأ يقفل نفسه خارج الصلاحية
-            التي يحتاجها ليعيدها.
-          </p>
+          <Notice tone="amber" icon={AlertTriangle} className="">لا تقدر تغيّر دورك ولا تعطّل حسابك بنفسك، حتى لا تُغلق الباب على نفسك.</Notice>
         )}
         <Field label="الصلاحية" hint={ROLE_HINT[role]}>
           <Select value={role} disabled={isSelf} onChange={(e) => setRole(e.target.value)}>
@@ -290,8 +278,7 @@ function EditAdmin({ admin, roles, pages, isSelf, canPages, onClose, onDone }) {
           الحساب نشط
         </label>
         <p className="text-[11px] leading-6" style={{ color: C.textFaint }}>
-          التعطيل يسري في الطلب التالي مباشرة — الدور والحالة يُقرآن من قاعدة البيانات في كل طلب إداري،
-          لا من رمز الجلسة. ولا يمكن تنزيل أو تعطيل آخر مالك نشط.
+          التعطيل يسري فوراً ولو كان صاحبه داخل اللوحة. ولا يمكن تعطيل آخر مالك نشط ولا تغيير دوره.
         </p>
         {canPages && (
           <>

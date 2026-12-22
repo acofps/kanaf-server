@@ -23,20 +23,22 @@ sanadReportsAdminRouter.get("/sanad-reports/summary", requireAdminAuth, requireP
   } catch (err) { return fail(res, err, "admin/sanad-reports:summary", req); }
 });
 
-// GET /admin/sanad-reports?status=open|all&page=
+// GET /admin/sanad-reports?status=open|reviewed|all&page=
 sanadReportsAdminRouter.get("/sanad-reports", requireAdminAuth, requirePermission("sanad_reports:view"),
   requireReasonAndLog("view_sanad_reports", { resolveTargetUserId: () => null }),
   async (req, res) => {
     try {
       const { page, pageSize, offset } = readPaging(req, { defaultSize: 30, maxSize: 100 });
-      const all = req.query.status === "all";
-      const where = all ? "" : "WHERE reviewed_at IS NULL";
+      const where = { all: "", reviewed: "WHERE reviewed_at IS NOT NULL" }[String(req.query.status)] ?? "WHERE reviewed_at IS NULL";
       const { rows: [{ total }] } = await query(`SELECT count(*)::int AS total FROM sanad_safety_reports ${where}`);
-      const { rows: [{ open }] } = await query(`SELECT count(*)::int AS open FROM sanad_safety_reports WHERE reviewed_at IS NULL`);
+      const { rows: [counts] } = await query(
+        `SELECT count(*)::int AS all, count(*) FILTER (WHERE reviewed_at IS NULL)::int AS open,
+                count(*) FILTER (WHERE reviewed_at IS NOT NULL)::int AS reviewed FROM sanad_safety_reports`);
       const { rows } = await query(
-        `SELECT id, reply_text, created_at, reviewed_at FROM sanad_safety_reports ${where}
-          ORDER BY (reviewed_at IS NOT NULL), created_at DESC, id LIMIT $1 OFFSET $2`, [pageSize, offset]);
-      res.json({ reports: rows, open, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) });
+        `SELECT s.id, s.reply_text, s.created_at, s.reviewed_at, a.name AS reviewed_by_name
+           FROM (SELECT * FROM sanad_safety_reports ${where}) s LEFT JOIN admin_users a ON a.id = s.reviewed_by
+          ORDER BY (s.reviewed_at IS NOT NULL), s.created_at DESC, s.id LIMIT $1 OFFSET $2`, [pageSize, offset]);
+      res.json({ reports: rows, open: counts.open, counts, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) });
     } catch (err) { return fail(res, err, "admin/sanad-reports", req); }
   });
 

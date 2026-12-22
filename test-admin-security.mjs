@@ -211,7 +211,7 @@ async function run() {
   ME = A.accountant;
   {
     const r1 = await get(`/admin/users/${UUID}/sensitive?reason=اختبار`);
-    log("2-أ. المحاسب: مسار الدرجات والفرز 403", r1.status === 403 && r1.body.error === "insufficient_permission",
+    log("2-أ. المحاسب: مسار الدرجات والفرز محذوف (404) — لا طريق إليه لأحد", r1.status === 404,
       JSON.stringify(r1.body));
 
     const r2 = await get("/admin/users");
@@ -225,7 +225,7 @@ async function run() {
     log("2-د. المحاسب: تصدير المستخدمين 403", r4.status === 403, String(r4.status));
 
     // ولا صلاحية واحدة في مصفوفته تمسّ البيانات النفسية
-    const psych = ["users:view_sensitive", "users:view", "exports:users"];
+    const psych = ["users:view", "exports:users"];
     log("2-هـ. ولا واحدة من صلاحيات البيانات الشخصية في مصفوفة المحاسب",
       psych.every((p) => !can("accountant", p)), psych.filter((p) => can("accountant", p)).join(","));
 
@@ -263,7 +263,7 @@ async function run() {
     log("3-ب. ومع ذلك يقرأ دليل المستخدمين (200) — عمله الأساسي", r1.status === 200, String(r1.status));
 
     const r2 = await get(`/admin/users/${UUID}/sensitive?reason=اختبار`);
-    log("3-ج. الدعم: البيانات الحساسة 403", r2.status === 403, String(r2.status));
+    log("3-ج. الدعم: مسار البيانات الحساسة محذوف (404)", r2.status === 404, String(r2.status));
 
     const r3 = await get("/admin/overview");
     log("3-د. الدعم: النظرة العامة بلا كتلة إيراد", r3.status === 200 && r3.body.last30Days === undefined);

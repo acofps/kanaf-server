@@ -1,7 +1,8 @@
-import React, { createContext, useContext, useEffect, useState } from "react";
-import { Loader2, X, AlertTriangle, Search, ArrowRight, Check } from "lucide-react";
-import { C } from "./theme.js";
-import { Link } from "./router.js";
+import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import { Loader2, X, AlertTriangle, Search, ArrowRight, Check, Inbox, MoreHorizontal, Info } from "lucide-react";
+import { C, sectionTone } from "./theme.js";
+import { Link, useSegments } from "./router.js";
+import { SECTIONS } from "./sections.js";
 import { splitCode } from "./errors.js";
 
 /* ============================================================
@@ -20,12 +21,30 @@ export function Card({ children, className = "", style = {} }) {
   );
 }
 
+/* أيقونة القسم الحالي بلونه — من سجلّ الأقسام (sections.js) لا من كل صفحة. */
+export function SectionIcon({ size = 44 }) {
+  const key = useSegments()[0] || "overview";
+  const s = SECTIONS.find((x) => x.key === key);
+  if (!s) return null;
+  const tone = sectionTone(key);
+  const Icon = s.icon;
+  return (
+    <span aria-hidden="true" className="inline-flex items-center justify-center shrink-0"
+      style={{ width: size, height: size, borderRadius: size * 0.32, background: tone.soft }}>
+      <Icon size={size * 0.48} strokeWidth={1.9} color={tone.fg} />
+    </span>
+  );
+}
+
 export function PageTitle({ title, subtitle, children }) {
   return (
-    <div className="flex items-start justify-between gap-3 flex-wrap mb-4">
-      <div>
-        <h2 className="text-lg font-bold" style={{ color: C.text }}>{title}</h2>
-        {subtitle && <p className="text-xs mt-1 leading-6" style={{ color: C.textMuted }}>{subtitle}</p>}
+    <div className="flex items-start justify-between gap-3 flex-wrap mb-5">
+      <div className="flex items-start gap-3 min-w-0" style={{ flex: "1 1 280px" }}>
+        <SectionIcon />
+        <div className="min-w-0">
+          <h2 className="text-xl font-bold leading-snug" style={{ color: C.text }}>{title}</h2>
+          {subtitle && <p className="text-xs mt-0.5 leading-6" style={{ color: C.textMuted }}>{subtitle}</p>}
+        </div>
       </div>
       {children}
     </div>
@@ -41,14 +60,14 @@ export function Button({ children, onClick, variant = "primary", disabled, busy,
     good: { background: C.greenSoft, color: C.green },
     warn: { background: C.amberSoft, color: C.amber },
   }[variant];
-  const pad = size === "sm" ? "px-3 py-1.5 text-xs" : "px-4 py-2.5 text-sm";
+  const pad = size === "sm" ? "px-3 text-xs" : "px-4 text-sm";
   return (
     <button
       type={type}
       onClick={onClick}
       disabled={disabled || busy}
-      className={`inline-flex items-center gap-1.5 rounded-xl font-bold whitespace-nowrap ${pad}`}
-      style={{ ...styles, opacity: disabled || busy ? 0.55 : 1 }}
+      className={`btn inline-flex items-center justify-center gap-1.5 rounded-xl font-bold whitespace-nowrap ${pad}`}
+      style={{ minHeight: size === "sm" ? 36 : 42, ...styles, opacity: disabled || busy ? 0.55 : 1 }}
     >
       {busy && <Loader2 size={13} className="animate-spin" />}
       {children}
@@ -64,7 +83,7 @@ export function Badge({ children, color = "textMuted", soft }) {
      نصاً صغيراً على الفاتح (§4.4)، والحد هو ما يفرّقه عن شارة التحذير. */
   const border = color === "gold" ? `1px solid ${C.goldLine}` : "1px solid transparent";
   return (
-    <span className="text-[10px] font-bold px-2 py-1 rounded-full whitespace-nowrap"
+    <span className="text-[11px] font-bold px-2.5 py-1 rounded-full whitespace-nowrap"
       style={{ background: bg, color: C[color] || C.textMuted, border }}>
       {children}
     </span>
@@ -121,8 +140,133 @@ export function Spinner() {
   return <Loader2 className="animate-spin" size={18} color={C.teal} />;
 }
 
-export function Empty({ children }) {
-  return <p className="text-xs py-6 text-center" style={{ color: C.textFaint }}>{children}</p>;
+export function Empty({ children, icon: Icon = Inbox }) {
+  return (
+    <div className="py-10 flex flex-col items-center gap-3 text-center">
+      <span aria-hidden="true" className="inline-flex items-center justify-center rounded-2xl" style={{ width: 48, height: 48, background: C.surfaceAlt }}>
+        <Icon size={22} strokeWidth={1.6} color={C.textFaint} />
+      </span>
+      <p className="text-[13px] leading-6" style={{ color: C.textMuted, maxWidth: 460 }}>{children}</p>
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------
+   مربعات الأعداد — KANAF-ORD-0053. عدد وأيقونة بلون معناه، والضغط يصفّي القائمة تحتها.
+   items: [{ key, label, value, icon, tone, hint, active, onClick }]. بلا onClick: عرض فقط.
+   tone: مفتاح قسم (sectionTone) أو green | amber | crisis | accent.
+   ------------------------------------------------------------ */
+const TILE_TONE = {
+  green: { fg: C.green, soft: C.greenSoft }, amber: { fg: C.amber, soft: C.amberSoft },
+  crisis: { fg: C.crisis, soft: C.crisisSoft }, accent: { fg: C.teal, soft: C.tealSoft },
+};
+export const toneOf = (tone) => TILE_TONE[tone] || sectionTone(tone || "overview");
+export function Tiles({ items, label, wide }) {
+  return (
+    <div className={`tiles mb-4 ${wide ? "tiles-wide" : ""}`} role={label ? "group" : undefined} aria-label={label}>
+      {items.filter(Boolean).map(({ key, label: l, value, icon: Icon, tone, hint, active, onClick }) => {
+        const t = toneOf(tone);
+        const inner = (
+          <>
+            <span aria-hidden="true" className="tile-ic" style={{ background: t.soft }}><Icon size={19} strokeWidth={1.8} color={t.fg} /></span>
+            <span className="min-w-0 text-right">
+              <b className="block text-[22px] leading-tight" style={{ color: C.text }}>{value ?? "…"}</b>
+              <span className="block text-[12px] leading-5" style={{ color: C.textMuted }}>{l}</span>
+              {hint && <span className="block text-[11px] leading-5" style={{ color: C.textFaint }}>{hint}</span>}
+            </span>
+          </>
+        );
+        return onClick
+          ? <button key={key} type="button" className="tile" aria-pressed={active ? "true" : "false"} onClick={onClick} style={active ? { borderColor: t.fg, boxShadow: `inset 0 0 0 1px ${t.fg}` } : undefined}>{inner}</button>
+          : <div key={key} className="tile">{inner}</div>;
+      })}
+    </div>
+  );
+}
+
+/* لون الصورة الرمزية ثابت للاسم نفسه (لا عشوائي بين التحديثات). */
+const AVATAR_TONES = ["var(--ch-email)", "var(--ch-push)", "var(--ch-sms)", "var(--ch-in_app)", "var(--sec-content)", "var(--sec-discounts)"];
+export function InitialAvatar({ id, name, hasPhoto, size = 40 }) {
+  const [failed, setFailed] = useState(false);
+  const tone = AVATAR_TONES[[...String(id || name || "")].reduce((a, c) => (a + c.charCodeAt(0)) % 997, 0) % AVATAR_TONES.length];
+  const box = { width: size, height: size, borderRadius: size * 0.3, flex: "0 0 auto", overflow: "hidden", display: "flex", alignItems: "center", justifyContent: "center",
+    background: tone, color: "var(--surface)", fontWeight: 700, fontSize: size * 0.4 };
+  if (hasPhoto && !failed) {
+    return <div style={box}><img src={`/admin/users/${id}/avatar`} alt="" width={size} height={size} style={{ width: "100%", height: "100%", objectFit: "cover" }} onError={() => setFailed(true)} /></div>;
+  }
+  return <div style={box} aria-hidden="true">{(name || "").trim().charAt(0) || "؟"}</div>;
+}
+
+/* مربّع أيقونة ملوّن — رأس بطاقة أو صفّ. */
+export function IconChip({ icon: Icon, tone, size = 40 }) {
+  const t = toneOf(tone);
+  return (
+    <span aria-hidden="true" className="inline-flex items-center justify-center shrink-0" style={{ width: size, height: size, borderRadius: size * 0.31, background: t.soft }}>
+      <Icon size={size * 0.47} strokeWidth={1.9} color={t.fg} />
+    </span>
+  );
+}
+
+/* تبويبات بأيقوناتها. كل تبويب رابط حقيقي: items [{ key, to, label, icon, on, count }]. */
+export function Tabs({ items, label }) {
+  return (
+    <nav aria-label={label} className="flex gap-2 mb-4 flex-wrap">
+      {items.filter(Boolean).map(({ key, to, label: l, icon: Icon, on, count }) => (
+        <Link key={key} to={to} aria-current={on ? "page" : undefined} className="seg-tab">
+          {Icon && <Icon size={16} strokeWidth={1.9} aria-hidden="true" />} {l}
+          {count !== undefined && <span className="text-[11px]" style={{ opacity: 0.8 }}>{count}</span>}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/* سطر توضيح أو تنبيه بأيقونته. tone: muted | amber | green | crisis. */
+export function Notice({ tone = "muted", icon: Icon = Info, children, className = "mb-4", ...rest }) {
+  const k = { amber: [C.amber, C.amberSoft], green: [C.green, C.greenSoft], crisis: [C.crisis, C.crisisSoft] }[tone] || [C.textMuted, C.surfaceAlt];
+  return (
+    <div {...rest} className={`flex items-start gap-2.5 rounded-xl px-4 py-3 text-[12px] leading-6 ${className}`} style={{ background: k[1], color: k[0] }}>
+      <Icon size={16} className="shrink-0 mt-1" aria-hidden="true" /><div className="min-w-0">{children}</div>
+    </div>
+  );
+}
+
+/* مفتاح تشغيل وإيقاف. يستدعي onClick ولا يبدّل نفسه: ما وراءه يحتاج تأكيداً ثم ردّ الخادم. */
+export function Switch({ on, onClick, label, disabled }) {
+  return (
+    <button type="button" role="switch" aria-checked={on ? "true" : "false"} aria-label={label} disabled={disabled} onClick={onClick} className="switch">
+      <span className="switch-track"><span className="switch-dot" /></span>
+      <span className="text-[12px] font-bold" style={{ color: on ? C.green : C.textMuted }}>{on ? "ظاهر" : "مخفي"}</span>
+    </button>
+  );
+}
+
+/* قائمة «المزيد» لما لا يُحتاج كل يوم. items: [{ label, icon, danger, onClick }] */
+export function MoreMenu({ items, label = "المزيد" }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef(null);
+  useEffect(() => {
+    if (!open) return undefined;
+    const out = (e) => { if (e.type === "keydown" ? e.key === "Escape" : !box.current?.contains(e.target)) setOpen(false); };
+    document.addEventListener("mousedown", out); document.addEventListener("keydown", out);
+    return () => { document.removeEventListener("mousedown", out); document.removeEventListener("keydown", out); };
+  }, [open]);
+  const list = items.filter(Boolean);
+  if (!list.length) return null;
+  return (
+    <span className="relative" ref={box}>
+      <button type="button" aria-haspopup="menu" aria-expanded={open} aria-label={label} onClick={() => setOpen((v) => !v)}
+        className="btn inline-flex items-center justify-center rounded-xl" style={{ width: 40, minHeight: 36, background: C.surfaceAlt, color: C.textMuted }}><MoreHorizontal size={16} /></button>
+      {open && (
+        <span role="menu" className="absolute z-20 left-0 bottom-full mb-1 rounded-xl p-1 flex flex-col" style={{ minWidth: 150, background: C.surface, border: `1px solid ${C.line}`, boxShadow: "0 10px 30px -12px rgba(28,22,38,.35)" }}>
+          {list.map(({ label: l, icon: Icon, danger, onClick }) => (
+            <button key={l} type="button" role="menuitem" onClick={() => { setOpen(false); onClick(); }}
+              className="flex items-center gap-2 px-3 rounded-lg text-[13px] font-bold text-right" style={{ minHeight: 40, color: danger ? C.crisis : C.text }}>{Icon && <Icon size={15} />} {l}</button>
+          ))}
+        </span>
+      )}
+    </span>
+  );
 }
 
 export function ErrorBar({ error, onClose }) {
@@ -189,7 +333,8 @@ export function Screen({ title, back, backLabel = "رجوع", children, actions 
               <ArrowRight size={13} /> {backLabel}
             </Link>
           )}
-          <h2 className="text-lg font-bold truncate" style={{ color: C.text }}>{title}</h2>
+          <SectionIcon size={36} />
+          <h2 className="text-lg font-bold" style={{ color: C.text, overflowWrap: "anywhere" }}>{title}</h2>
         </div>
         {actions && <div className="flex gap-2">{actions}</div>}
       </div>
@@ -351,12 +496,12 @@ export function Td({ children, className = "", dir, style }) {
 
 export function Pager({ page, totalPages, total, onPage }) {
   if (!totalPages || totalPages <= 1) {
-    return <p className="text-[11px] mt-3" style={{ color: C.textFaint }}>{total ?? 0} سجل</p>;
+    return <p className="text-[11px] mt-3" style={{ color: C.textFaint }}>العدد: {total ?? 0}</p>;
   }
   return (
     <div className="flex items-center justify-between mt-4 gap-2">
       <span className="text-[11px]" style={{ color: C.textFaint }}>
-        صفحة {page} من {totalPages} · {total} سجل
+        صفحة {page} من {totalPages} · العدد: {total}
       </span>
       <div className="flex gap-2">
         <Button size="sm" variant="ghost" disabled={page <= 1} onClick={() => onPage(page - 1)}>السابق</Button>

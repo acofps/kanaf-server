@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from "react";
-import { Save, AlertTriangle } from "lucide-react";
+import { Save, AlertTriangle, Link2, ScrollText } from "lucide-react";
 import { api } from "../api.js";
 import { C, fmtDateTime } from "../theme.js";
-import { Card, Button, Field, Input, Textarea, Spinner, ErrorBar, useAsync, Screen } from "../ui.jsx";
+import { Button, Field, Input, Textarea, Spinner, ErrorBar, useAsync, Screen, IconChip } from "../ui.jsx";
 
 /* ============================================================
    واجهة الموقع — KANAF-ORD-0022 ب-4
@@ -18,8 +18,8 @@ import { Card, Button, Field, Input, Textarea, Spinner, ErrorBar, useAsync, Scre
 const LINKS = [
   { key: "app_store_url", label: "رابط التطبيق في App Store", hint: "رابط صفحة التطبيق على apps.apple.com. يظهر زرّ التنزيل في الرئيسية." },
   { key: "google_play_url", label: "رابط التطبيق في Google Play", hint: "رابط صفحة التطبيق على play.google.com. يظهر زرّ التنزيل في الرئيسية." },
-  { key: "x_url", label: "حساب إكس", hint: "لموقع tanfs.net: رابط الحساب كاملاً، مثل https://x.com/… ويظهر في فوتر الموقع. (معرّف «تواصل معنا» في التطبيق منفصل، في «إعدادات التشغيل».)" },
-  { key: "instagram_url", label: "حساب إنستقرام", hint: "لموقع tanfs.net: رابط الحساب كاملاً، مثل https://instagram.com/… ويظهر في فوتر الموقع. (معرّف «تواصل معنا» في التطبيق منفصل، في «إعدادات التشغيل».)" },
+  { key: "x_url", label: "حساب إكس", hint: "لموقع tanfs.net: رابط الحساب كاملاً، مثل https://x.com/… ويظهر في فوتر الموقع. (معرّف «تواصل معنا» في التطبيق منفصل، في «الإعدادات».)" },
+  { key: "instagram_url", label: "حساب إنستقرام", hint: "لموقع tanfs.net: رابط الحساب كاملاً، مثل https://instagram.com/… ويظهر في فوتر الموقع. (معرّف «تواصل معنا» في التطبيق منفصل، في «الإعدادات».)" },
   { key: "whatsapp_url", label: "رابط واتساب", hint: "رابط المحادثة، مثل https://wa.me/9665XXXXXXXX ويظهر في الفوتر." },
   { key: "tiktok_url", label: "حساب تيك توك", hint: "رابط الحساب كاملاً، مثل https://www.tiktok.com/@… ويظهر في الفوتر." },
   { key: "snapchat_url", label: "حساب سناب شات", hint: "رابط الحساب كاملاً، مثل https://www.snapchat.com/add/… ويظهر في الفوتر." },
@@ -84,7 +84,7 @@ export default function SiteFront({ toast }) {
         الحقل الفارغ لا يظهر في الصفحة.
       </p>
 
-      <h3 className="text-sm font-bold mb-3" style={{ color: C.text }}>الروابط والبريد</h3>
+      <h3 className="flex items-center gap-3 text-[15px] font-bold mb-4" style={{ color: C.text }}><IconChip icon={Link2} tone="users" size={36} /> الروابط والبريد</h3>
       <div className="grid gap-4 md:grid-cols-2">
         {LINKS.map((f) => (
           <Field key={f.key} label={f.label} hint={f.hint} error={errors[f.key]}>
@@ -95,11 +95,11 @@ export default function SiteFront({ toast }) {
         ))}
       </div>
 
-      <h3 className="text-sm font-bold mt-8 mb-3" style={{ color: C.text }}>النصّان القانونيان</h3>
+      <h3 className="flex items-center gap-3 text-[15px] font-bold mt-8 mb-4" style={{ color: C.text }}><IconChip icon={ScrollText} tone="invoices" size={36} /> النصّان القانونيان</h3>
       <div className="rounded-xl px-3 py-2.5 mb-4 flex items-start gap-2 text-[12px] leading-6 font-bold"
         role="note" style={{ background: C.amberSoft || C.surfaceAlt, color: C.amber, border: `1px solid ${C.amber}` }}>
         <AlertTriangle size={15} className="mt-1 shrink-0" />
-        <span>هذان النصّان يراهما مراجعو متجرَي أبل وجوجل. وإفراغ أحدهما يُعيد الصفحة إلى نصّها المدفون، فلا تترك صفحة بلا نصّ.</span>
+        <span>هذان النصّان يراهما مراجعو متجرَي أبل وجوجل. إن أفرغت أحدهما ظهر في صفحته النصّ المحفوظ في التطبيق نفسه.</span>
       </div>
       <div className="grid gap-6">
         {TEXTS.map((f) => (
@@ -117,7 +117,7 @@ export default function SiteFront({ toast }) {
       <div className="mt-6 grid gap-3">
         <ErrorBar error={err} onClose={() => setErr("")} />
         {canEdit ? (
-          <div><Button onClick={save} busy={busy}><Save size={13} /> حفظ</Button></div>
+          <div><Button onClick={save} busy={busy}><Save size={15} /> حفظ</Button></div>
         ) : (
           <p className="text-[11px] flex items-center gap-1.5" style={{ color: C.textFaint }}>
             <AlertTriangle size={11} /> للعرض فقط — التعديل يحتاج صلاحية تعديل الإعدادات.
