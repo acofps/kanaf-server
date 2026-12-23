@@ -1,4 +1,5 @@
 import { query, withTransaction } from "../db/pool.js";
+import { fetchPayment } from "../payments/moyasar.js";
 import { encryptSecret, decryptSecret, encryptionConfigured } from "../integrations/crypto.js";
 
 /* ============================================================
@@ -67,6 +68,11 @@ export async function setRenewalMode(client, userId, mode) {
     [userId, mode]);
 }
 
+async function asksToSaveCard(invoiceId) {
+  const { rows: [c] } = await query(`SELECT save_card FROM invoice_checkouts WHERE invoice_id = $1`, [invoiceId]);
+  return c?.save_card === true;
+}
+
 /**
  * بعد دفعة ناجحة مثبَّتة (خارج معاملة المال، ولا يرمي أبداً): إن حمل المزوّد رمزاً
  * للبطاقة — وذلك لا يحدث إلا إذا طلب التطبيق حفظها — يُحفظ. خلف المفتاح نفسه.
@@ -74,11 +80,17 @@ export async function setRenewalMode(client, userId, mode) {
 export async function captureCardAfterPayment(invoiceId, providerPayment, provider = "moyasar") {
   try {
     if (!autorenewEnabled()) return { saved: false, reason: "autorenew_disabled" };
-    const token = providerPayment?.source?.token;
-    if (!token) return { saved: false, reason: "no_token" };
-    const { rows } = await query(`SELECT user_id FROM invoices WHERE id = $1 AND status = 'paid'`, [invoiceId]);
+    const { rows } = await query(
+      `SELECT i.user_id, EXISTS (SELECT 1 FROM renewal_attempts ra WHERE ra.invoice_id = i.id) AS is_renewal
+         FROM invoices i WHERE i.id = $1 AND i.status = 'paid'`, [invoiceId]);
     if (!rows[0]) return { saved: false, reason: "invoice_not_paid" };
-    const src = providerPayment.source;
+    /* KANAF-ORD-0060: إشعار دفعة التجديد يحمل رمز البطاقة نفسها. حفظه «بطاقة جديدة» يسحب الموافقة، فيتجدد
+       الاشتراك مرة واحدة ثم يتوقف بصمت. دفعة التجديد لا تغيّر البطاقة أبداً. */
+    if (rows[0].is_renewal) return { saved: false, reason: "renewal_payment" };
+    let src = providerPayment?.source;
+    if (!src?.token && providerPayment?.id && await asksToSaveCard(invoiceId)) src = (await fetchPayment(providerPayment.id).catch(() => null))?.source; // إشعار بلا رمز ← الدفعة نفسها
+    const token = src?.token;
+    if (!token) return { saved: false, reason: "no_token" };
     return await saveCard(rows[0].user_id, {
       provider, token, brand: src.company || src.brand || null, last4: src.number ? String(src.number).slice(-4) : null,
     });

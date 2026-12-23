@@ -52,7 +52,8 @@ const { query, pool } = await import("./db/pool.js");
 const { issueAccessToken } = await import("./auth/tokens.js");
 const { autorenewRouter } = await import("./billing/autorenew-routes.js");
 const { paymentsRouter } = await import("./payments/routes.js");
-const { paymentConfigProblems, embeddedConfigProblems } = await import("./payments/config-check.js");
+const { embeddedCheckoutReady } = await import("./payments/publishable-key.js");
+const { paymentConfigProblems } = await import("./payments/config-check.js");
 const AR = await import("./billing/autorenew.js");
 const { setRenewalProviderForTests } = await import("./billing/renewal-provider.js");
 const out = console.log.bind(console);
@@ -118,11 +119,11 @@ try {
   await query(`UPDATE subscription_plans SET price_sar = 29 WHERE plan_key = 'monthly'`);
 
   /* ===== ح0) الإعداد ===== */
-  const cfg = paymentConfigProblems(), ecfg = embeddedConfigProblems();
+  const cfg = paymentConfigProblems(), ready = await embeddedCheckoutReady();
   M("H0_env", { PAYMENT_PUBLISHABLE_KEY_present: "PAYMENT_PUBLISHABLE_KEY" in process.env, NODE_ENV: process.env.NODE_ENV, AUTORENEW_ENABLED: process.env.AUTORENEW_ENABLED ?? null,
-    paymentConfigProblems: cfg, embeddedConfigProblems: ecfg });
-  ok("ح0 الخادم بلا PAYMENT_PUBLISHABLE_KEY إطلاقاً وبإعداد الإنتاج: فحص الدفع العام لا يمنع شيئاً، وفحص المضمَّن وحده يشكو المفتاح العلني",
-    !("PAYMENT_PUBLISHABLE_KEY" in process.env) && cfg.blocking.length === 0 && ecfg.blocking.length === 1 && ecfg.blocking[0].name === "PAYMENT_PUBLISHABLE_KEY");
+    paymentConfigProblems: cfg, embeddedCheckoutReady: ready });
+  ok("ح0 الخادم بلا PAYMENT_PUBLISHABLE_KEY إطلاقاً وبإعداد الإنتاج: فحص الدفع العام لا يمنع شيئاً، والدفع بالبطاقة داخل الموقع غير متاح",
+    !("PAYMENT_PUBLISHABLE_KEY" in process.env) && cfg.blocking.length === 0 && ready === false);
 
   /* ===== ح1) إنشاء الفاتورة ← رابط صفحة ميسر ===== */
   const a1 = await mkUser("a1");
@@ -146,8 +147,8 @@ try {
   const e1 = await mkUser("e1");
   const ce = await call("POST", "/api/payments/create-invoice", e1.token, { planId: "monthly", mode: "embedded" });
   M("H1b_embedded_without_pk", { status: ce.status, body: ce.body, invoicesLeft: await count(`SELECT count(*) AS n FROM invoices WHERE user_id = $1`, [e1.id]) });
-  ok("ح1ب للمقارنة: الطلب نفسه بـmode=embedded ← 503 payment_provider_not_configured، ولا فاتورة تُترك — المنع يخصّ المضمَّن وحده",
-    ce.status === 503 && ce.body.error === "payment_provider_not_configured" && (await count(`SELECT count(*) AS n FROM invoices WHERE user_id = $1`, [e1.id])) === 0);
+  ok("ح1ب للمقارنة: الطلب نفسه بـmode=embedded ← 409 embedded_unavailable، ولا فاتورة تُترك — المنع يخصّ المضمَّن وحده",
+    ce.status === 409 && ce.body.error === "embedded_unavailable" && (await count(`SELECT count(*) AS n FROM invoices WHERE user_id = $1`, [e1.id])) === 0);
 
   /* ===== ح2) الدفع الكامل بصفحة ميسر (Apple Pay) ===== */
   const w1 = await hostedPaid(row1.provider_invoice_id, { source: { type: "applepay", company: "visa", number: "XXXX-XXXX-XXXX-1111" } });

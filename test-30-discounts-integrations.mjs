@@ -110,13 +110,15 @@ try {
      وأي استيراد آخر منه (الخصم، أو غير crypto) يُسقط الفحص. */
   /* استثناء ثانٍ بطلب المالك (KANAF-ORD-0056): الفواتير تُرسل إلى قيود — هذه الملفات تستورد integrations/qoyod.js وحده. */
   const QOYOD = /from\s+["']\.{1,2}\/integrations\/qoyod\.js["']/g;
-  const ALLOWED = { "notifications/channels.js": /from\s+["']\.\.\/integrations\/crypto\.js["']/g,
+  /* استثناء ثالث (KANAF-ORD-0060): مفتاح ميسر العام المحفوظ في اللوحة يقرؤه payments/publishable-key.js — crypto.js وحده. */
+  const CRYPTO = /from\s+["']\.\.\/integrations\/crypto\.js["']/g;
+  const ALLOWED = { "notifications/channels.js": CRYPTO, "payments/publishable-key.js": CRYPTO,
     ...Object.fromEntries(["payments/routes.js", "payments/webhook.js", "invoicing/generate.js", "notifications/subscription-confirmation.js", "index.js"].map((f) => [f, QOYOD])) };
   const linked = scan.filter((f) => {
     const src = fs.readFileSync(f, "utf8").replace(ALLOWED[f] || /$^/, "");
     return /from\s+["'][^"']*(billing\/discounts|integrations\/)/.test(src);
   });
-  ok(`L1 🔴 لا ملف تشغيلي يستورد الخصم أو التكاملات (${scan.length} ملفاً؛ استثناء قنوات المراسلة لـcrypto وحده)`, linked.length === 0, linked.join(" "));
+  ok(`L1 🔴 لا ملف تشغيلي يستورد الخصم أو التكاملات (${scan.length} ملفاً؛ الاستثناءات المعلنة وحدها)`, linked.length === 0, linked.join(" "));
   /* L1b — مسار الدفع كله (ومعه التجديد التلقائي §7) لا يستورد أكواد الخصم ولا كتالوج اعتمادات التكاملات. */
   const payPath = ["payments", "invoicing", "billing"].flatMap((d) => fs.readdirSync(d).filter((f) => f.endsWith(".js") && f !== "discounts.js").map((f) => path.join(d, f)));
   const payLinked = payPath.filter((f) => /from\s+["'][^"']*(billing\/discounts|\/discounts\.js|integrations\/catalog)/.test(fs.readFileSync(f, "utf8")));

@@ -3,9 +3,13 @@ import { requireDedicatedDatabase } from "./test-support/guard.mjs"; // يجب �
  * KANAF-ORD-0056 — ربط الفواتير بقيود، عبر المسار الحقيقي: webhook ← فاتورة ← قيود (خادم محلي بشكل توثيقه) ← بريد.
  */
 requireDedicatedDatabase(import.meta.url);
+process.env.QOYOD_QR_DELAY_MS = "5";
 process.env.INTEGRATIONS_ENC_KEY = Buffer.alloc(32, 7).toString("base64");
 import http from "node:http";
 import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import { execFileSync } from "node:child_process";
 import express from "express";
 import cookieParser from "cookie-parser";
 import jwt from "jsonwebtoken";
@@ -19,7 +23,10 @@ for (const k of ["log", "error", "warn"]) console[k] = (...a) => printed.push(a.
 
 /* ---------- قيود وهمي ---------- */
 const PDF = Buffer.from("%PDF-1.4\nQOYOD-INVOICE\n%%EOF");
-const qy = { invoices: [], payments: [], products: [], customers: [], categories: [], posts: [], down: false, dropAfterCreate: false, pdfBad: false, priceOff: 0 };
+const qy = { invoices: [], payments: [], products: [], customers: [], categories: [], posts: [], down: false, dropAfterCreate: false, pdfBad: false, priceOff: 0, qrAfter: 2, qrOff: 0, qrBad: null };
+/* رمز المرحلة الثانية بشكله: خمسة حقول ثم البصمة والتوقيع والمفتاح. stamped=false = الخمسة وحدها. */
+const tlv = (o) => Buffer.concat(Object.entries(o).map(([t, v]) => Buffer.concat([Buffer.from([Number(t), Buffer.from(v).length]), Buffer.from(v)]))).toString("base64");
+const qrOf = (x, stamped) => tlv({ 1: "منشأة قيود", 2: "311111111100003", 3: "2026-12-23T16:29:00", 4: (Number(x.total) + qy.qrOff).toFixed(2), 5: "3.78", ...(stamped ? { 6: "h".repeat(44), 7: "s".repeat(96), 8: "k".repeat(88) } : {}) });
 const fake = http.createServer(async (rq, rs) => {
   let raw = ""; for await (const c of rq) raw += c;
   const u = new URL(rq.url, "http://x"); const p = u.pathname.replace("/2.0", ""); const body = raw ? JSON.parse(raw) : null;
@@ -41,7 +48,10 @@ const fake = http.createServer(async (rq, rs) => {
   if (p === "/products") { const x = { id: 44, ...body.product }; qy.products.push(x); return send(201, { product: x }); }
   if (G && p === "/customers") return send(200, { customers: qy.customers.filter((x) => x.name === u.searchParams.get("q[name_eq]")) });
   if (p === "/customers") { const x = { id: 55, ...body.contact }; qy.customers.push(x); return send(201, { contact: x }); }
-  if (G && p === "/invoices") return send(200, { invoices: qy.invoices.filter((x) => x.reference === u.searchParams.get("q[reference_eq]")) });
+  if (G && p === "/invoices") return send(200, { invoices: qy.invoices.filter((x) => x.reference === u.searchParams.get("q[reference_eq]")).map((x) => {
+    x.reads = (x.reads || 0) + 1; const done = x.reads > qy.qrAfter; // الختم يتأخر عن الإنشاء
+    return { ...x, qrcode_string: qy.qrBad ?? qrOf(x, false), zatca_details: done && !qy.qrBad ? { zatca_status: "REPORTED", qr_code: qrOf(x, true) } : {} };
+  }) });
   if (p === "/invoices") {
     const v = body.invoice; if (qy.invoices.some((x) => x.reference === v.reference)) return send(422, { errors: "reference taken" });
     const li = v.line_items[0]; const total = (li.is_inclusive ? li.unit_price : li.unit_price * (1 + li.tax_percent / 100)) + qy.priceOff;
@@ -93,6 +103,8 @@ async function buy(company = "mada") {
   return { ...row, doc, h, email, hook: w.status, mail: sink.inbox.filter((m) => m.to.some((t) => t.includes(email))) };
 }
 const refDoc = async (id) => (await query(`SELECT * FROM qoyod_documents WHERE document_id=$1`, [id])).rows[0];
+const textOf = (buf) => { const f = `${os.tmpdir()}/q83-${crypto.randomUUID()}.pdf`; fs.writeFileSync(f, buf); try { return execFileSync("pdftotext", ["-enc", "UTF-8", f, "-"], { encoding: "utf8" }).replace(/[\s\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, ""); } finally { fs.unlinkSync(f); } };
+const isTicket = (buf, n) => { const t = textOf(buf); return !buf.equals(PDF) && t.includes(n) && t.includes("سارة") && t.includes("311111111100003") && t.includes("قيود"); };
 const again = (id) => query(`UPDATE qoyod_documents SET next_attempt_at = now() - interval '1 minute' WHERE document_id=$1`, [id]);
 
 try {
@@ -129,10 +141,10 @@ try {
   const b = await buy(); const v = qy.invoices[0]?.body; const li = v?.line_items?.[0];
   ok("Q10 شراء ← فاتورة معتمدة في قيود برقم فاتورتنا، 29 شاملة الضريبة", b.hook === 200 && v?.reference === b.n && v.status === "Approved" && li.unit_price === 29 && li.tax_percent === 15 && li.is_inclusive === true && v.payment_method === 48 && v.contact_id === 55 && v.inventory_id === 1, JSON.stringify(v));
   ok("Q11 السداد مسجَّل مرة واحدة على الحساب المختار", qy.payments.length === 1 && qy.payments[0].account_id === "7" && qy.payments[0].amount === "29.00");
-  ok("Q12 ملف العميل صار ملف قيود، والحالة synced", b.doc?.status === "synced" && b.pdf_data.equals(PDF), JSON.stringify(b.doc));
-  ok("Q13 بريد التأكيد يرفق ملف قيود", b.mail.length === 1 && b.mail[0].data.replace(/\s/g, "").includes(PDF.toString("base64").slice(0, 30)));
+  ok("Q12 ملف العميل تذكرتنا: رقمه واسمه، واسم المنشأة ورقمها كما في رمز قيود المختوم", b.doc?.status === "synced" && isTicket(b.pdf_data, b.n), JSON.stringify(b.doc));
+  ok("Q13 بريد التأكيد يرفق التذكرة نفسها", b.mail.length === 1 && b.mail[0].data.replace(/\s/g, "").includes(b.pdf_data.toString("base64").slice(-400, -4)));
   const got = await rq("GET", `/api/payments/invoices/${b.id}/pdf`, null, b.h);
-  ok("Q14 تنزيل العميل = ملف قيود", got.status === 200 && got.buf.equals(PDF));
+  ok("Q14 تنزيل العميل = التذكرة نفسها", got.status === 200 && got.buf.equals(b.pdf_data));
   ok("Q15 🔴 لا اسم مشترك ولا بريده في أي طلب إلى قيود", !qy.posts.some((x) => x.raw.includes("سارة") || x.raw.includes("@kanaf.test")));
 
   qy.down = true; const c = await buy();
@@ -140,15 +152,15 @@ try {
   const l1 = await rq("GET", "/api/payments/invoices", null, c.h); const p1 = await rq("GET", `/api/payments/invoices/${c.id}/pdf`, null, c.h);
   ok("Q17 حتى تصل نسخة قيود لا يُعرض ملف غيرها للعميل، ولا في البريد", l1.body.invoices[0].has_pdf === false && p1.status === 404 && c.mail.length === 1 && !/application\/pdf/i.test(c.mail[0].data));
   qy.down = false; await again(c.id); await sweepQoyod();
-  ok("Q18 المسح يكملها", (await refDoc(c.id)).status === "synced" && (await rq("GET", `/api/payments/invoices/${c.id}/pdf`, null, c.h)).buf.equals(PDF));
+  ok("Q18 المسح يكملها", (await refDoc(c.id)).status === "synced" && isTicket((await rq("GET", `/api/payments/invoices/${c.id}/pdf`, null, c.h)).buf, c.n));
 
   qy.dropAfterCreate = true; const d = await buy();
   await again(d.id); await sweepQoyod();
   ok("Q19 انقطاع بعد الإنشاء ثم إعادة المحاولة ← فاتورة واحدة وسداد واحد", d.doc.status === "pending" && (await refDoc(d.id)).status === "synced" && qy.invoices.filter((x) => x.reference === d.n).length === 1 && qy.payments.filter((x) => x.reference === `PAY-${d.n}`).length === 1);
 
-  qy.pdfBad = true; const e = await buy(); qy.pdfBad = false; await again(e.id);
+  qy.qrBad = "not-a-qr"; const e = await buy(); qy.qrBad = null; await again(e.id);
   await Promise.all([kickQoyod(e.id), sweepQoyod(), kickQoyod(e.id)]);
-  ok("Q20 ملف غير صالح لا يُحفظ، ثم يكتمل بلا سداد ثانٍ", e.doc.last_error === "qoyod_pdf_invalid" && !e.pdf_data.equals(Buffer.from("<html>")) && (await refDoc(e.id)).status === "synced" && qy.payments.filter((x) => x.reference === `PAY-${e.n}`).length === 1);
+  ok("Q20 رمز قيود غير صالح ← تنتظر، ثم تكتمل بلا سداد ثانٍ", /^qoyod_qr_pending/.test(e.doc.last_error) && e.doc.status === "pending" && (await refDoc(e.id)).status === "synced" && qy.payments.filter((x) => x.reference === `PAY-${e.n}`).length === 1);
 
   qy.priceOff = 1; const f = await buy(); qy.priceOff = 0;
   ok("Q21 إجمالي مخالف ← يتوقف للمراجعة بلا سداد", f.doc.status === "failed" && /^qoyod_total_mismatch/.test(f.doc.last_error) && !qy.payments.some((x) => x.reference === `PAY-${f.n}`));
@@ -158,7 +170,17 @@ try {
   r = await rq("POST", "/admin/integrations/qoyod/retry", {}, owner);
   ok("Q23 «أعد المحاولة» يكملها بعد التصحيح", r.body.done === 1 && (await refDoc(f.id)).status === "synced", JSON.stringify(r.body));
 
-  const fs = await import("node:fs"); const sql = fs.readFileSync("db/migrations/DB008_tnfs_series.sql", "utf8");
+  qy.qrOff = 1; const x1 = await buy(); qy.qrOff = 0;
+  ok("Q30 رمز بإجمالي مخالف ← يتوقف ولا تُطبع تذكرة", x1.doc.status === "failed" && /^qoyod_total_mismatch: QR/.test(x1.doc.last_error), x1.doc.last_error);
+  qy.qrAfter = 1e9; const y = await buy(); await query(`UPDATE qoyod_documents SET attempts = 3 WHERE document_id=$1`, [y.id]);
+  qy.pdfBad = true; await again(y.id); await sweepQoyod(); const y1 = await refDoc(y.id);
+  qy.pdfBad = false; await again(y.id); await sweepQoyod(); qy.qrAfter = 2;
+  ok("Q31 لم يُختم الرمز حتى المحاولة الرابعة ← ملف قيود نفسه (والملف التالف لا يُحفظ)", y.doc.status === "pending" && y1.last_error === "qoyod_pdf_invalid" && (await refDoc(y.id)).status === "synced"
+    && (await query(`SELECT pdf_data FROM invoices WHERE id=$1`, [y.id])).rows[0].pdf_data.equals(PDF));
+  const posts = qy.posts.length; await query(fs.readFileSync("db/migrations/046_ticket_invoices.sql", "utf8")); await sweepQoyod();
+  ok("Q32 الترحيل 046 يعيد رسم المكتملة تذاكر، بلا أي إنشاء ولا سداد جديد", qy.posts.length === posts && isTicket((await query(`SELECT pdf_data FROM invoices WHERE id=$1`, [y.id])).rows[0].pdf_data, y.n) && (await refDoc(b.id)).status === "synced");
+
+  const sql = fs.readFileSync("db/migrations/DB008_tnfs_series.sql", "utf8");
   await query(`UPDATE billing_settings SET invoice_number_prefix='INV', credit_note_number_prefix='CN', document_number_token='KANAF'`);
   const h0 = await buy(); await query(sql); const h1 = await buy(); await query(sql); const h2 = await buy();
   ok("Q27 التسلسل المستقل: TNFS-INV-000001 ثم 2، والترحيل مرتين لا يعيد العدّ", /^INV-KANAF-/.test(h0.n) && h1.n === "TNFS-INV-000001" && h2.n === "TNFS-INV-000002" && h2.doc.reference === "TNFS-INV-000002", [h0.n, h1.n, h2.n].join());

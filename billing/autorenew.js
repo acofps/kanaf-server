@@ -4,6 +4,8 @@ import { getBillingSettings } from "./config.js";
 import { getRenewalProvider } from "./renewal-provider.js";
 import { autorenewEnabled, activeCard, cardToken, setRenewalMode } from "./payment-methods.js";
 import { issueInvoiceDocument } from "../payments/webhook.js";
+import { embeddedCheckoutReady } from "../payments/publishable-key.js";
+import { invoicePdfForEmail } from "../notifications/subscription-confirmation.js";
 import { renderMessage } from "../notifications/messages.js";
 import { sendSystemEmail, logSystemMessage } from "../notifications/system-log.js";
 import { notifyUser } from "../notifications/service.js";
@@ -12,9 +14,8 @@ import { sendPushToUser, isPushConfigured } from "../notifications/push.js";
 /* ============================================================
    التجديد التلقائي — KANAF-ORD-0013 §7
 
-   ⚠️ معطَّل ما لم يكن AUTORENEW_ENABLED=1. ولا يُضبط هذا على الإنتاج قبل أن
-      يشحن التطبيق نص الموافقة وواجهة الإلغاء (docs/ord-0013/APP_AUTORENEW_SPEC.md)
-      وقبل التحقق من الخصم بالرمز على بيئة Moyasar التجريبية (payments/moyasar.js).
+   خلف AUTORENEW_ENABLED=1. وتُحفظ البطاقة والموافقة مع الدفعة بالبطاقة داخل الموقع، وهي مفتوحة ما دام
+   مفتاح ميسر العام محفوظاً (payments/publishable-key.js — KANAF-ORD-0060).
 
    الدورة (لكل اشتراك × نهاية فترة = cycle_key):
      1) إشعار قبل الخصم (§7.3): حين تبقى (مهلة الإشعار + يوم) على نهاية الفترة.
@@ -133,6 +134,7 @@ export async function autorenewStatus(userId) {
     : null;
   return {
     available: autorenewEnabled(),
+    checkoutSavesCard: autorenewEnabled() && await embeddedCheckoutReady(), // هل تُفعّله الدفعة القادمة بالبطاقة؟
     active: Boolean(consent),
     card: card ? { brand: card.brand, last4: card.last4 } : null,
     consent: consent ? { version: consent.consent_version, text: consent.consent_text, grantedAt: consent.granted_at, planKey: consent.plan_key, amountSar: Number(consent.amount_sar) } : null,
@@ -240,13 +242,13 @@ export async function revokeConsent(userId, { by, adminId = null, reason = null 
 
 /* ---------------- الرسائل ---------------- */
 
-async function sendRenewalMessage(key, user, vars, dedupKey) {
+async function sendRenewalMessage(key, user, vars, dedupKey, attachments = []) {
   const m = await renderMessage(key, { name: user.name, ...vars });
   const out = { email: false };
   for (const ch of m.channels) {
     try {
       if (ch === "email") {
-        const r = await sendSystemEmail(key, user.email, m.subject, m.text, m.extra);
+        const r = await sendSystemEmail(key, user.email, m.subject, m.text, attachments.length ? { ...m.extra, attachments: [...(m.extra.attachments || []), ...attachments] } : m.extra);
         out.email = !(r && r.dev);
       } else if (ch === "in_app") {
         await notifyUser(user.id, { title: m.subject, body: m.text, kind: key === "renewal_succeeded" ? "success" : "info", source: "billing", dedupKey: `${key}:${dedupKey}` });
@@ -379,8 +381,10 @@ async function settleSuccess(job, result) {
   });
   const invoiceNumber = await issueInvoiceDocument(invoiceId);
   const { rows: [s] } = await query(`SELECT current_period_end FROM subscriptions WHERE id = $1`, [cycle.subscription_id]);
+  const pdf = await invoicePdfForEmail(invoiceId); // KANAF-ORD-0060: الفاتورة مرفقة كما في أول اشتراك
   await sendRenewalMessage("renewal_succeeded", { id: cycle.user_id, name: ctx.name, email: ctx.email },
-    { plan: ctx.plan_name, date: day(s.current_period_end), amount: money(cycle.amount_sar), invoice_number: invoiceNumber || "—" }, cycle.cycle_key);
+    { plan: ctx.plan_name, date: day(s.current_period_end), amount: money(cycle.amount_sar), invoice_number: invoiceNumber || "—" }, cycle.cycle_key,
+    pdf ? [{ filename: `${invoiceNumber}.pdf`, content: pdf, contentType: "application/pdf" }] : []);
   return { outcome: out ? "renewed" : "settled_by_webhook", invoiceNumber };
 }
 
@@ -498,4 +502,11 @@ export async function runRenewalPass({ log = () => {} } = {}) {
   }
   if (noticed || results.length) log(`[autorenew] إشعارات: ${noticed} · خصومات: ${JSON.stringify(results.map((r) => r.outcome))}`);
   return { noticed, reconciled, charged: results.filter((r) => r.outcome === "renewed" || r.outcome === "settled_by_webhook").length, results };
+}
+
+/* KANAF-ORD-0060: مؤقّت في الخادم نفسه — كان المسح لا يجري إلا مع حركة الزوار (notifications/scheduler.js). القفل
+   الاستشاري يمنع مسحين معاً، والمطالبة بالدورة تمنع خصمين. */
+export function startAutorenewSweep(everyMs = 15 * 60_000) {
+  const t = setInterval(() => { sweepAutoRenewals({ log: (m) => console.log(m) }).catch((err) => console.error("[autorenew] فشل المسح:", err?.code || err?.message)); }, everyMs);
+  t.unref(); return t;
 }

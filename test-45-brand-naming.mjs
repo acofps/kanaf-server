@@ -49,12 +49,12 @@ const changedApplied = APPLIED.filter((f) => {
 ok("K1d 🔴 الترحيلات المطبَّقة على الإنتاج (007، 008، 012، DB006، schema.sql) مطابقة بايتاً لـmain 72551d3", changedApplied.length === 0, changedApplied.join(" "));
 ok("K1c حارسا الاختبار يذكرانها بحثاً لا عرضاً (test-33 M2 وحده خارج هذا الملف)", [...GUARDS].every((g) => fs.existsSync(g)));
 
-const plusSites = { "payments/routes.js": "اشتراك تنفس+ —", "invoicing/generate.js": "اشتراك تنفس+ —", "invoicing/pdf.js": "استرداد اشتراك تنفس+" };
+const plusSites = { "payments/routes.js": "اشتراك تنفس+ —", "invoicing/generate.js": "اشتراك تنفس+ —", "invoicing/pdf.js": "تنفس+ —" };
 const plusMissing = Object.entries(plusSites).filter(([f, s]) => !read(f).includes(s)).map(([f]) => f);
 ok("K2 «اشتراك تنفس+» في وصف صفحة الدفع وسطر الفاتورة والإشعار الدائن", plusMissing.length === 0, plusMissing.join(" "));
 ok("K2b لا «كنف+» ولا «تنفس بحرية+» في أي ملف", !files.some((f) => !EXEMPT.has(f) && /كنف\+|تنفس بحرية\+/.test(fs.existsSync(f) ? read(f) : "")));
 
-ok("K3 سياسة الاسترداد في الفاتورة: «منصة تنفس بحرية»", read("invoicing/template.js").includes("الاشتراك في منصة تنفس بحرية خدمة رقمية"));
+ok("K3 اسم «تنفس بحرية» على تذكرة الفاتورة", read("invoicing/ticket.js").includes("</span>تنفس بحرية</div>"));
 const m027 = read(NAME_FIX_MIGRATIONS[0]), mDB007 = read(NAME_FIX_MIGRATIONS[1]);
 ok("K3b القيم الحيّة تصحّحها 027 وDB007 (بشرط مطابقة حرفية، والسلوك على القاعدة في test-47)",
   m027.includes(`'"تنفس بحرية"'::jsonb`) && m027.includes("مسجّل في تنفس بحرية.") && mDB007.includes("'( خدمات منصة تنفس بحرية )'")

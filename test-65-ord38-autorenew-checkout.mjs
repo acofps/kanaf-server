@@ -20,11 +20,19 @@ process.env.APP_BASE_URL = "https://tanfs.net";
 
 /* المزوّد المستضاف (للتحقق من أن الوضعين لا يعيد أحدهما فاتورة الآخر) — لا شبكة: يُجاب محلياً. */
 const realFetch = globalThis.fetch;
-let hostedSeq = 0;
+let hostedSeq = 0, lastCharge = null; const moPayments = {};
 globalThis.fetch = async (url, init) => {
   if (String(url) === "https://api.moyasar.com/v1/invoices") {
     const id = `mo_inv_hosted_${++hostedSeq}`;
     return new Response(JSON.stringify({ id, url: `https://checkout.test/${id}` }), { status: 201, headers: { "Content-Type": "application/json" } });
+  }
+  if (String(url) === "https://api.moyasar.com/v1/payments") {
+    lastCharge = JSON.parse(init.body);
+    return new Response(JSON.stringify({ id: "mo_direct", status: "paid", amount: lastCharge.amount, currency: "SAR", source: { type: "token", company: "mada", number: "XXXX-4444" } }), { status: 201, headers: { "Content-Type": "application/json" } });
+  }
+  if (String(url).startsWith("https://api.moyasar.com/v1/payments/")) {
+    const p = moPayments[String(url).split("/").pop()];
+    return new Response(JSON.stringify(p || { message: "not found" }), { status: p ? 200 : 404, headers: { "Content-Type": "application/json" } });
   }
   return realFetch(url, init);
 };
@@ -67,6 +75,7 @@ const consents = async (userId) => (await query(`SELECT id, amount_sar::float AS
 const subOf = async (subId) => (await query(`SELECT s.status, s.current_period_end, ss.renewal_mode FROM subscriptions s LEFT JOIN subscription_state ss ON ss.subscription_id = s.id WHERE s.id = $1`, [subId])).rows[0];
 const latestSub = async (u) => { const { rows: [s] } = await query(`SELECT id FROM subscriptions WHERE user_id = $1 ORDER BY created_at DESC LIMIT 1`, [u.id]); u.subId = s?.id; return s?.id; };
 const chargesFor = (subId) => fake.calls.filter((c) => String(c.metadata?.kanaf_renewal_cycle || "").startsWith(subId)).map((c) => c.amountHalalas);
+const count = async (sql, a) => (await query(sql, a)).rows[0].n;
 const setPrice = (p) => query(`UPDATE subscription_plans SET price_sar = $1 WHERE plan_key = 'monthly'`, [p]);
 let n = 0;
 const mkUser = async (tag) => {
@@ -352,13 +361,33 @@ try {
   M("K_no_consent", { withCardNoConsent: (await cycles(k1.subId)).length, noCard: (await cycles(k2.subId)).length, charges: chargesFor(k1.subId).length + chargesFor(k2.subId).length });
   ok("ك لا إشعار ولا خصم بلا موافقة (ببطاقة أو بلا بطاقة)", (await cycles(k1.subId)).length === 0 && (await cycles(k2.subId)).length === 0 && chargesFor(k1.subId).length + chargesFor(k2.subId).length === 0);
 
-  /* ===== §3-5) لا موافقة عند التجديد: المستحقّ يدفع بلا عرض ولا حفظ بطاقة ===== */
+  /* ===== KANAF-ORD-0060: مشترك سارٍ بلا تجديد تلقائي يدفع بالبطاقة ← تُحفظ ويصير تلقائياً. ومن تجديده سارٍ: تمديد بلا عرض ===== */
   const r1 = await mkSub(await mkUser("r1"), 400);
   const cr1 = await embedded(r1);
-  const wr1 = await webhook(cr1.body.invoiceId, {});
-  M("R_entitled_payment", { autorenew: cr1.body.autorenew, saveCard: cr1.body.payment.saveCard, renewalSar: cr1.body.amounts.renewalSar, outcome: wr1.outcome?.outcome, consents: (await consents(r1.id)).length, recorded: (await checkoutRow(cr1.body.invoiceId)).autorenew_outcome });
-  ok("§3-5 مستحقّ يدفع ← لا سطر موافقة ولا save_card، renewal_activated، ولا موافقة", cr1.body.autorenew === null && cr1.body.payment.saveCard === false
-    && wr1.outcome?.outcome === "renewal_activated" && (await consents(r1.id)).length === 0 && (await checkoutRow(cr1.body.invoiceId)).autorenew_outcome === "not_offered");
+  const wr1 = await webhook(cr1.body.invoiceId, { token: "token_r1" });
+  const cr2 = await embedded(r1); const wr2 = await webhook(cr2.body.invoiceId, {});
+  M("R_entitled_payment", { saveCard: cr1.body.payment.saveCard, outcome: wr1.outcome?.outcome, recorded: (await checkoutRow(cr1.body.invoiceId)).autorenew_outcome, mode: (await subOf(r1.subId)).renewal_mode, again: [cr2.body.autorenew, cr2.body.payment.saveCard, wr2.outcome?.outcome] });
+  ok("§3-5 مشترك سارٍ بلا تجديد تلقائي يدفع ← يُعرض «يتجدد بـ» وتُحفظ البطاقة، وrenewal_activated، ويصير تلقائياً", cr1.body.autorenew?.renewalAmountSar === 29 && cr1.body.payment.saveCard === true
+    && wr1.outcome?.outcome === "renewal_activated" && (await consents(r1.id)).filter((c) => !c.revoked).length === 1 && (await subOf(r1.subId)).renewal_mode === "automatic");
+  ok("§3-5ب ومن تجديده التلقائي سارٍ على الباقة نفسها يدفع ← تمديد بلا عرض ولا حفظ، وموافقته كما هي", cr2.body.autorenew === null && cr2.body.payment.saveCard === false && wr2.outcome?.outcome === "renewal_activated" && (await consents(r1.id)).length === 1);
+
+  /* 🔴 إشعار دفعة التجديد يحمل رمز البطاقة نفسها: لا يستبدلها ولا يسحب الموافقة، فتبقى الفترة التالية تتجدد. */
+  const v1 = await consented("v1"); await AR.sweepAutoRenewals(); await makeDue(v1);
+  const race = { ...fake, async chargeToken(a) { const w = await webhook(a.metadata.kanaf_invoice_id, { token: a.token, paymentId: "pay_race_v1" }); this.w = w; return { status: "paid", id: "pay_race_v1", amountHalalas: a.amountHalalas, currency: "SAR", brand: "visa", last4: "1111" }; } };
+  setRenewalProviderForTests(race); await AR.sweepAutoRenewals(); setRenewalProviderForTests(fake);
+  const v1p = await count(`SELECT count(*)::int n FROM payments WHERE user_id = $1 AND status = 'paid'`, [v1.id]);
+  M("V_renewal_webhook_race", { outcome: race.w?.outcome?.outcome, cardSaved: race.w?.outcome?.cardSaved ?? null, consents: await consents(v1.id).then((x) => x.map((c) => c.revoked)), cycle: (await cycles(v1.subId))[0].status, payments: v1p });
+  ok("V 🔴 الإشعار يسبق ردّ الخصم: دفعة واحدة، والدورة ناجحة، والموافقة والبطاقة كما هما", (await cycles(v1.subId))[0].status === "succeeded" && v1p === 1 && (await consents(v1.id)).every((c) => !c.revoked)
+    && (await count(`SELECT count(*)::int n FROM payment_methods WHERE user_id = $1`, [v1.id])) === 1 && (await subOf(v1.subId)).renewal_mode === "automatic");
+
+  /* إشعار بلا رمز ← يُقرأ من الدفعة نفسها لدى ميسر. وشكل طلب الخصم بالرمز كما في عقده. */
+  const y1 = await mkUser("y1"); const cy1 = await embedded(y1); moPayments.pay_y1 = { id: "pay_y1", status: "paid", source: { type: "creditcard", company: "mada", number: "XXXX-4444", token: "token_y1" } };
+  const wy1 = await webhook(cy1.body.invoiceId, { paymentId: "pay_y1" });
+  ok("Y إشعار بلا رمز ← الرمز من GET /v1/payments/:id، والتجديد تلقائي", wy1.outcome?.cardSaved === true && wy1.outcome?.autorenew?.consent === true, JSON.stringify(wy1.outcome));
+  setRenewalProviderForTests(null);
+  const direct = await (await import("./billing/renewal-provider.js")).getRenewalProvider().chargeToken({ token: "token_y1", amountHalalas: 2900, currency: "SAR", idempotencyKey: "11111111-1111-4111-8111-111111111111", description: "تجديد", metadata: { kanaf_invoice_id: "x" } });
+  setRenewalProviderForTests(fake);
+  ok("Y2 طلب الخصم: token وcallback_url وgiven_id والمبلغ بالهللة، بلا بيانات بطاقة", direct.status === "paid" && lastCharge.source.type === "token" && lastCharge.source.token === "token_y1" && /^https:/.test(lastCharge.callback_url) && lastCharge.given_id && lastCharge.amount === 2900 && Object.keys(lastCharge.source).length === 2, JSON.stringify(lastCharge));
 
   /* ===== §2: تغيّر الباقة يُسقط موافقة الباقة السابقة ===== */
   const p1 = await consented("p1", 400);
@@ -398,8 +427,20 @@ try {
   process.env.PAYMENT_PUBLISHABLE_KEY = "pk_live_mismatch"; const zb = await embedded(z1);
   process.env.PAYMENT_PUBLISHABLE_KEY = "pk_test_ord38localonly";
   const zInv = (await query(`SELECT count(*)::int n FROM invoices WHERE user_id = $1`, [z1.id])).rows[0].n;
-  M("Z_config", { missing: [za.status, za.body.error], modeMismatch: [zb.status, zb.body.error], invoicesCreated: zInv });
-  ok("Z بلا مفتاح علني أو بوضع يخالف السري ← 503 قبل إنشاء أي فاتورة", za.status === 503 && zb.status === 503 && za.body.error === "payment_provider_not_configured" && zInv === 0);
+  /* المفتاح من اللوحة (التكاملات ← ميسر) يفتح الدفع بلا متغيّر بيئة، وحذفه يغلقه. */
+  delete process.env.PAYMENT_PUBLISHABLE_KEY;
+  const { encryptSecret } = await import("./integrations/crypto.js"); const { publishableKeyProblem } = await import("./payments/publishable-key.js");
+  const sealed = encryptSecret("pk_test_frompanel");
+  const { rows: [zAdmin] } = await query(`INSERT INTO admin_users (name,email,password_hash,role) VALUES ('z','z-pk@kanaf.test','x','owner') RETURNING id`);
+  await query(`INSERT INTO integration_credentials (service, key_name, ciphertext, iv, auth_tag, last4, updated_by) VALUES ('moyasar','publishable_key',$1,$2,$3,'anel',$4)`, [sealed.ciphertext, sealed.iv, sealed.authTag, zAdmin.id]);
+  const zc = await embedded(z1); const zs = (await call("GET", "/api/billing/autorenew", z1.token)).body.checkoutSavesCard;
+  await query(`DELETE FROM integration_credentials WHERE service = 'moyasar'`);
+  const zd = await embedded(z1); const zs2 = (await call("GET", "/api/billing/autorenew", z1.token)).body.checkoutSavesCard;
+  process.env.PAYMENT_PUBLISHABLE_KEY = "pk_test_ord38localonly";
+  M("Z_config", { missing: [za.status, za.body.error], modeMismatch: [zb.status, zb.body.error], invoicesCreated: zInv, panel: [zc.status, zs], removed: [zd.status, zs2] });
+  ok("Z بلا مفتاح عام ← 409 embedded_unavailable (يفتح التطبيق صفحة ميسر)، وبوضع يخالف السري ← 503، وكلاهما قبل إنشاء أي فاتورة", za.status === 409 && zb.status === 503 && za.body.error === "embedded_unavailable" && zb.body.error === "embedded_unavailable" && zInv === 0);
+  ok("Z2 المفتاح المحفوظ في اللوحة يفتح الدفع بالبطاقة فوراً، وحذفه يعيده إلى صفحة ميسر", zc.status === 201 && zc.body.payment.publishableKey === "pk_test_frompanel" && zs === true && zd.status === 409 && zs2 === false);
+  ok("Z3 يُرفض السري، وما ليس مفتاحاً، والوضع المخالف", publishableKeyProblem("sk_" + "live_x") === "publishable_key_is_secret" && publishableKeyProblem("abc") === "publishable_key_invalid" && publishableKeyProblem("pk_test_a", "sk_" + "live_b") === "publishable_key_mode_mismatch" && publishableKeyProblem("pk_live_a", "sk_" + "live_b") === null);
 
   /* ===== 🔴 لا بيانات بطاقة في القاعدة ===== */
   const dump = JSON.stringify((await query(`SELECT payload FROM webhook_events`)).rows) + JSON.stringify((await query(`SELECT * FROM invoice_checkouts`)).rows);

@@ -1,4 +1,5 @@
 import { startQoyodSweep } from "./integrations/qoyod.js";
+import { startAutorenewSweep } from "./billing/autorenew.js";
 import "dotenv/config";
 import express from "express";
 import crypto from "node:crypto";
@@ -1197,6 +1198,7 @@ const server = app.listen(PORT, async () => {
   // API is still useful if mail is down.
   await verifySmtpConnection();
   startQoyodSweep(); // KANAF-ORD-0056 — إعادة محاولة ما لم يكتمل في قيود
+  startAutorenewSweep(); // KANAF-ORD-0060 — إشعارات التجديد التلقائي وخصوماته
 
   // نفس المنطق للفواتير: الوثيقة الضريبية تُطبع في Chromium، ونشرٌ
   // بلا متصفّح يعني دفعات صحيحة بلا فواتير — وهو عطب لا يظهر إلا

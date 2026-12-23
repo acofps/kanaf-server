@@ -5,6 +5,7 @@ import { INTEGRATIONS, isKnownField } from "../integrations/catalog.js";
 import { encryptionConfigured, encryptSecret, decryptSecret, last4 } from "../integrations/crypto.js";
 import { expectedUnavailable } from "../ops/http-errors.js";
 import { getBillingSettings, formatDocumentNumber } from "../billing/config.js";
+import { publishableKeyProblem } from "../payments/publishable-key.js";
 import { testQoyod, qoyodKey, qoyodOptions, activateQoyod, deactivateQoyod, sweepQoyod, QoyodError } from "../integrations/qoyod.js";
 
 /* ============================================================
@@ -56,6 +57,10 @@ integrationsRouter.put("/integrations/:service/:key", requireAdminAuth, requireP
     if (!value || value.length > 1000) return res.status(400).json({ error: "invalid_value" });
     const allowed = ENUMS[`${service}.${key}`];
     if (allowed && !allowed.includes(value)) return res.status(400).json({ error: "invalid_value", allowed });
+    if (service === "moyasar" && key === "publishable_key") { // KANAF-ORD-0060: يُقرأ في الدفع، فلا يُحفظ ما لا يصلح
+      const problem = publishableKeyProblem(value);
+      if (problem) return res.status(400).json({ error: problem });
+    }
     if (!encryptionConfigured()) return expectedUnavailable(res, 503, { error: "encryption_not_configured", message: "ضع INTEGRATIONS_ENC_KEY في بيئة الخادم أولاً." });
     const { ciphertext, iv, authTag } = encryptSecret(value);
     const { rows: [old] } = await query(`SELECT 1 FROM integration_credentials WHERE service = $1 AND key_name = $2`, [service, key]);
@@ -107,8 +112,9 @@ const TESTS = {
   },
   qoyod_accounts: (v) => testQoyod(v.api_key),
   async moyasar_payments(v) {
-    if (!v.secret_key) return { ok: false, error: "missing_fields", need: ["secret_key"] };
-    return http("https://api.moyasar.com/v1/payments?page=1", { Authorization: basic(v.secret_key, "") });
+    const sk = v.secret_key || process.env.PAYMENT_SECRET_KEY; // المفتاح العامل من بيئة الخادم
+    if (!sk) return { ok: false, error: "missing_fields", need: ["secret_key"] };
+    return http("https://api.moyasar.com/v1/payments?page=1", { Authorization: basic(sk, "") });
   },
 };
 async function http(url, headers) {

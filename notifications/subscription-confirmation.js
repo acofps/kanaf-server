@@ -49,6 +49,15 @@ export function queueSubscriptionConfirmation(result) {
   return p;
 }
 
+/** ملف الفاتورة لإرفاقه: ينتظر تذكرة قيود إن كان الربط مفعّلاً. لا يرمي؛ null = يُحال إلى التطبيق. */
+export async function invoicePdfForEmail(invoiceId) {
+  try {
+    await waitQoyod(invoiceId);
+    const { rows: [i] } = await query(`SELECT i.pdf_data FROM invoices i WHERE i.id = $1 AND i.zatca_invoice_number IS NOT NULL AND ${documentReadySql("i.id")}`, [invoiceId]);
+    return i?.pdf_data && i.pdf_data.length <= MAX_ATTACHMENT_BYTES ? i.pdf_data : null;
+  } catch { return null; }
+}
+
 export async function sendSubscriptionConfirmation(result) {
   try {
     if (!result || result.outcome !== "subscription_activated" || !result.paymentId) return { sent: false, reason: "not_a_new_subscription" };

@@ -1,5 +1,5 @@
 import { query, withTransaction } from "../db/pool.js";
-import { embeddedConfigProblems } from "./config-check.js";
+import { publishableKey, publishableKeyProblem } from "./publishable-key.js";
 import { checkoutAutorenewOffer } from "../billing/checkout.js";
 import { serverError } from "../ops/http-errors.js";
 
@@ -26,10 +26,14 @@ import { serverError } from "../ops/http-errors.js";
 
 export async function createEmbeddedCheckout(req, res, { plan, settings, baseUrl }) {
   const userId = req.userId;
-  const cfg = embeddedConfigProblems();
-  if (cfg.blocking.length) {
-    return serverError(res, Object.assign(new Error(`embedded payment config: ${cfg.blocking.map((b) => `${b.name} ${b.why}`).join("; ")}`), { code: "payment_provider_not_configured" }),
-      "payments:create-invoice", req, { status: 503, body: { error: "payment_provider_not_configured" } });
+  /* KANAF-ORD-0060: بلا مفتاح عام يُجاب 409 قبل إنشاء أي فاتورة، فيفتح التطبيق صفحة ميسر المستضافة — حالة
+     متوقعة لا عطب. ومفتاح محفوظ لا يصلح (شكله أو وضعه يخالف المفتاح السري) عطب يُسجَّل، والجواب نفسه. */
+  const pk = await publishableKey();
+  const problem = pk ? publishableKeyProblem(pk) : null;
+  if (!pk || problem) {
+    if (!problem) return res.status(409).json({ error: "embedded_unavailable" });
+    return serverError(res, Object.assign(new Error(`embedded payment config: ${problem}`), { code: "payment_provider_not_configured" }),
+      "payments:create-invoice", req, { status: 503, body: { error: "embedded_unavailable" } });
   }
 
   const amountDueSar = Number(plan.price_sar);
@@ -78,7 +82,7 @@ export async function createEmbeddedCheckout(req, res, { plan, settings, baseUrl
     autorenew: offer ? { consentVersion: offer.consentVersion, renewalAmountSar: offer.renewalAmountSar, screen: offer.screen } : null,
     // ما يبني منه المتصفح طلبه إلى المزوّد. لا سرّ فيه: المفتاح العلني لا يُنشئ إلا دفعات.
     payment: {
-      publishableKey: process.env.PAYMENT_PUBLISHABLE_KEY,
+      publishableKey: pk,
       amountHalalas: Math.round(amountDueSar * 100),
       currency: settings.currency,
       description: `اشتراك تنفس+ — ${plan.name}`,

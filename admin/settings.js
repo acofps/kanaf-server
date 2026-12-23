@@ -111,19 +111,19 @@ export const SETTINGS_REGISTRY = [
   {
     key: "legal_name", label: "الاسم النظامي للبائع",
     source: "tax_settings", editPerm: "tax_settings:edit", wired: true,
-    readBy: ["invoicing/zatca.js", "invoicing/template.js"],
+    readBy: ["invoicing/zatca.js", "invoicing/ticket.js"],
     note: "يدخل حرفياً في رمز QR لكل فاتورة تصدر بعد الحفظ. اكتبه كما في شهادة التسجيل الضريبي تماماً.",
   },
   {
     key: "vat_number", label: "الرقم الضريبي",
     source: "tax_settings", editPerm: "tax_settings:edit", wired: true,
-    readBy: ["invoicing/zatca.js", "invoicing/template.js"],
+    readBy: ["invoicing/zatca.js", "invoicing/ticket.js"],
     note: "خمسة عشر رقماً، ويدخل في رمز QR.",
   },
   {
     key: "address", label: "عنوان البائع",
     source: "tax_settings", editPerm: "tax_settings:edit", wired: true,
-    readBy: ["invoicing/template.js"],
+    readBy: ["invoicing/ticket.js"],
   },
 
   /* ---------- إعدادات التشغيل ----------
