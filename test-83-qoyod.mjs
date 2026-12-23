@@ -29,6 +29,7 @@ const fake = http.createServer(async (rq, rs) => {
   if (qy.down) return send(503, { error: "down" });
   if (rq.method === "POST") qy.posts.push({ p, raw });
   const G = rq.method === "GET";
+  if (G && p === "/accounts" && qy.unmarked) return send(200, { accounts: [{ id: 1, code: "120101", name_ar: "الأراضي" }, { id: 7, code: "110101", name_ar: "النقدية في الخزينة" }, { id: 8, code: "110201", name_ar: "البنك" }, { id: 9, code: "110202", name_ar: "بنك مؤرشف", status: "Inactive" }] });
   if (G && p === "/accounts") return send(200, { accounts: [
     { id: 7, code: "110201", name_ar: "البنك", type: "Bank", receive_payments: true, status: "Active" },
     { id: 17, code: "4101", name_ar: "المبيعات", name_en: "Sales", type: "Revenue", receive_payments: false, status: "Active" }] });
@@ -113,6 +114,8 @@ try {
   ok("Q4 فحص الاتصال ينجح بالمفتاح الصحيح", r.status === 200 && r.body.ok === true, JSON.stringify(r.body));
   r = await rq("GET", "/admin/integrations/qoyod/options", null, owner);
   ok("Q5 الخيارات: المستودع باسمه العربي، والحسابات التي تستقبل مدفوعات فقط", r.body.inventories?.[0]?.name === "الفرع الرئيسي" && r.body.accounts?.length === 1 && r.body.accounts[0].id === 7, JSON.stringify(r.body));
+  qy.unmarked = true; r = await rq("GET", "/admin/integrations/qoyod/options", null, owner); qy.unmarked = false;
+  ok("Q5b حساب بلا علامة تحصيل: تظهر حسابات النقد والبنوك النشطة", r.body.accounts?.map((x) => x.id).join() === "7,8", JSON.stringify(r.body));
   const denied = await Promise.all([rq("GET", "/admin/integrations/qoyod/status", null, support), rq("POST", "/admin/integrations/qoyod/activate", { inventoryId: 1, accountId: 7 }, support), rq("POST", "/admin/integrations/qoyod/retry", {}, support), rq("GET", "/admin/integrations/qoyod/status")]);
   ok("Q6 لغير المالك 403، وبلا جلسة 401", denied.map((x) => x.status).join() === "403,403,403,401", denied.map((x) => x.status).join());
   r = await rq("POST", "/admin/integrations/qoyod/activate", { inventoryId: 1, accountId: 17 }, owner);
@@ -124,7 +127,7 @@ try {
   ok("Q9 تفعيل ثانٍ لا يكرر المنتج ولا العميل", qy.products.length === 1 && qy.customers.length === 1);
 
   const b = await buy(); const v = qy.invoices[0]?.body; const li = v?.line_items?.[0];
-  ok("Q10 شراء ← فاتورة معتمدة في قيود برقم فاتورتنا، 29 شاملة الضريبة", b.hook === 200 && v?.reference === b.n && v.status === "Approved" && li.unit_price === 29 && li.tax_percent === 15 && li.is_inclusive === true && v.contact_id === 55 && v.inventory_id === 1, JSON.stringify(v));
+  ok("Q10 شراء ← فاتورة معتمدة في قيود برقم فاتورتنا، 29 شاملة الضريبة", b.hook === 200 && v?.reference === b.n && v.status === "Approved" && li.unit_price === 29 && li.tax_percent === 15 && li.is_inclusive === true && v.payment_method === 48 && v.contact_id === 55 && v.inventory_id === 1, JSON.stringify(v));
   ok("Q11 السداد مسجَّل مرة واحدة على الحساب المختار", qy.payments.length === 1 && qy.payments[0].account_id === "7" && qy.payments[0].amount === "29.00");
   ok("Q12 ملف العميل صار ملف قيود، والحالة synced", b.doc?.status === "synced" && b.pdf_data.equals(PDF), JSON.stringify(b.doc));
   ok("Q13 بريد التأكيد يرفق ملف قيود", b.mail.length === 1 && b.mail[0].data.replace(/\s/g, "").includes(PDF.toString("base64").slice(0, 30)));
@@ -155,6 +158,10 @@ try {
   r = await rq("POST", "/admin/integrations/qoyod/retry", {}, owner);
   ok("Q23 «أعد المحاولة» يكملها بعد التصحيح", r.body.done === 1 && (await refDoc(f.id)).status === "synced", JSON.stringify(r.body));
 
+  const fs = await import("node:fs"); const sql = fs.readFileSync("db/migrations/DB008_tnfs_series.sql", "utf8");
+  await query(`UPDATE billing_settings SET invoice_number_prefix='INV', credit_note_number_prefix='CN', document_number_token='KANAF'`);
+  const h0 = await buy(); await query(sql); const h1 = await buy(); await query(sql); const h2 = await buy();
+  ok("Q27 التسلسل المستقل: TNFS-INV-000001 ثم 2، والترحيل مرتين لا يعيد العدّ", /^INV-KANAF-/.test(h0.n) && h1.n === "TNFS-INV-000001" && h2.n === "TNFS-INV-000002" && h2.doc.reference === "TNFS-INV-000002", [h0.n, h1.n, h2.n].join());
   const cn = crypto.randomUUID(); await enqueueQoyod({ query }, { kind: "credit_note", documentId: cn, reference: "CN-X" });
   ok("Q24 الإشعار الدائن يُسجَّل يدوياً ولا يُرسل", (await refDoc(cn)).status === "manual");
   await rq("DELETE", "/admin/integrations/qoyod/api_key", {}, owner);
