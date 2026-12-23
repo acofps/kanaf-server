@@ -60,7 +60,7 @@ export async function testQoyod(key) {
 }
 
 /* حسابات التحصيل: ما علّمه قيود بأنه يقبل التحصيل. الحساب الحقيقي أعاد القائمة بلا هذه العلامة (23 ديسمبر 2026)
-   مع أن سندات الأكاديمية تُسجَّل على «النقدية في الخزينة 110101» — فالبديل حسابات النقد والبنوك (الرمز 110…). */
+   مع أن سندات الأكاديمية تُسجَّل على «النقدية في الخزينة 110101» — فالبديل حسابات النقد والبنوك (الرمزان 1101 و1102). */
 const flagged = (v) => v === true || /^(true|1|yes)$/i.test(String(v ?? ""));
 const active = (a) => !/^inactive$/i.test(String(a.status || ""));
 async function collectionAccounts(key) {
@@ -68,7 +68,7 @@ async function collectionAccounts(key) {
   const marked = all.filter((a) => flagged(a.receive_payments));
   if (marked.length) return marked;
   console.warn(`[qoyod] لا حساب معلَّماً للتحصيل. عدد الحسابات ${all.length}، والحقول: ${Object.keys(all[0] || {}).join(",")}`);
-  const cash = (rows) => rows.filter((a) => /^110\d/.test(String(a.code || "")));
+  const cash = (rows) => rows.filter((a) => /^110[12]\d/.test(String(a.code || "")));
   const local = cash(all);
   if (local.length) return local;
   const searched = cash(listOf(await call(key, `/accounts${q({ code_start: "110" })}`).catch(() => null), "accounts").filter(active));
@@ -101,7 +101,8 @@ async function ensureProduct(key, priceSar) {
   const unit = unitList.find((u) => /وحدة/.test(u.unit_name || "")) || unitList[0];
   let categoryId = listOf(cats, "categories")[0]?.id;
   if (!categoryId) categoryId = one(await call(key, "/categories", { method: "POST", body: { category: { name: "اشتراكات" } } }), "category")?.id;
-  const revenue = listOf(accs, "accounts").filter((a) => a.type === "Revenue" && a.status !== "Inactive");
+  /* حقل type غير مضمون في الرد الحقيقي كعلامة التحصيل: رمز الإيرادات في شجرة قيود يبدأ بـ4. */
+  const revenue = listOf(accs, "accounts").filter(active).filter((a) => a.type === "Revenue" || /^4\d{3,}/.test(String(a.code || "")));
   const sales = revenue.find((a) => /المبيعات/.test(a.name_ar || "") || /^sales$/i.test(a.name_en || "")) || revenue[0];
   if (!unit || !categoryId || !sales) throw new QoyodError("qoyod_product_needed", PRODUCT_SKU);
   const made = one(await call(key, "/products", { method: "POST", body: { product: {
@@ -114,20 +115,21 @@ async function ensureProduct(key, priceSar) {
 }
 
 /** يفعّل الربط بعد أن يتأكد من كل ما تحتاجه الفاتورة. لا يُرسل فاتورة. */
-export async function activateQoyod({ inventoryId, accountId, adminId }) {
+export async function activateQoyod({ inventoryId, accountId, madaAccountId = null, adminId }) {
   const key = await qoyodKey();
   if (!key) throw new QoyodError("qoyod_key_missing");
   const opts = await qoyodOptions(key);
   const inv = opts.inventories.find((x) => x.id === Number(inventoryId));
   const acc = opts.accounts.find((x) => x.id === Number(accountId));
-  if (!inv || !acc) throw new QoyodError("qoyod_choice_invalid");
+  const mada = madaAccountId ? opts.accounts.find((x) => x.id === Number(madaAccountId)) : null;
+  if (!inv || !acc || (madaAccountId && !mada)) throw new QoyodError("qoyod_choice_invalid");
   const { rows: [p] } = await query(`SELECT price_sar FROM subscription_plans WHERE is_active ORDER BY duration_days LIMIT 1`);
   const contactId = await ensureContact(key);
   const productId = await ensureProduct(key, p?.price_sar || "29.00");
-  await query(`UPDATE qoyod_settings SET enabled = true, contact_id = $1, product_id = $2, inventory_id = $3, account_id = $4, account_name = $5,
+  await query(`UPDATE qoyod_settings SET enabled = true, contact_id = $1, product_id = $2, inventory_id = $3, account_id = $4, account_name = $5, mada_account_id = $7, mada_account_name = $8,
                       activated_at = COALESCE(activated_at, now()), updated_by = $6, updated_at = now()`,
-    [contactId, productId, inv.id, acc.id, acc.name, adminId]);
-  return { contactId, productId, inventoryId: inv.id, accountId: acc.id };
+    [contactId, productId, inv.id, acc.id, acc.name, adminId, mada?.id ?? null, mada?.name ?? null]);
+  return { contactId, productId, inventoryId: inv.id, accountId: acc.id, madaAccountId: mada?.id ?? null };
 }
 export const deactivateQoyod = (adminId) => query(`UPDATE qoyod_settings SET enabled = false, updated_by = $1, updated_at = now()`, [adminId]);
 
@@ -161,7 +163,8 @@ async function fetchPdf(key, qoyodId) {
 
 async function pushInvoice(key, s, doc) {
   const { rows: [i] } = await query(
-    `SELECT i.id, i.amount_sar, i.zatca_issued_at, sp.name AS plan_name, st.vat_rate
+    `SELECT i.id, i.amount_sar, i.zatca_issued_at, sp.name AS plan_name, st.vat_rate,
+            (SELECT p.card_brand FROM payments p WHERE p.invoice_id = i.id AND p.status IN ('paid', 'refunded', 'partially_refunded') ORDER BY p.captured_at DESC NULLS LAST, p.created_at DESC LIMIT 1) AS card_brand
        FROM invoices i LEFT JOIN subscription_plans sp ON sp.plan_key = i.plan_id LEFT JOIN invoice_state st ON st.invoice_id = i.id
       WHERE i.id = $1`, [doc.document_id]);
   if (!i) throw new QoyodError("invoice_missing");
@@ -183,7 +186,7 @@ async function pushInvoice(key, s, doc) {
   if (inv.status === "Draft") throw new QoyodError("qoyod_invoice_draft");
   if (cents(inv.due_amount ?? inv.total) > 0) { // المتبقي في قيود — لا يُسجَّل سداد ثانٍ
     await call(key, "/invoice_payments", { method: "POST", body: { invoice_payment: {
-      reference: `PAY-${doc.reference}`, invoice_id: String(inv.id), account_id: String(s.account_id),
+      reference: `PAY-${doc.reference}`, invoice_id: String(inv.id), account_id: String(/^mada$/i.test(i.card_brand || "") && s.mada_account_id ? s.mada_account_id : s.account_id),
       date: riyadhDay(i.zatca_issued_at), amount: Number(i.amount_sar).toFixed(2) } } });
   }
   const pdf = await fetchPdf(key, inv.id);

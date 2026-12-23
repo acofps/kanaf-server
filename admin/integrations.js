@@ -148,7 +148,7 @@ integrationsRouter.get("/integrations/qoyod/status", requireAdminAuth, requirePe
   try {
     const [b, { rows: [s] }, { rows: [c] }, { rows: open }] = await Promise.all([
       getBillingSettings(),
-      query(`SELECT enabled, account_name, inventory_id, account_id, activated_at FROM qoyod_settings`),
+      query(`SELECT enabled, account_name, inventory_id, account_id, mada_account_id, mada_account_name, activated_at FROM qoyod_settings`),
       query(`SELECT count(*) FILTER (WHERE status = 'synced')::int AS synced, count(*) FILTER (WHERE status IN ('pending','processing'))::int AS pending,
                     count(*) FILTER (WHERE status = 'failed')::int AS failed, count(*) FILTER (WHERE status = 'manual')::int AS manual FROM qoyod_documents`),
       query(`SELECT document_id, kind, reference, status, last_error, attempts, updated_at FROM qoyod_documents WHERE status <> 'synced' ORDER BY created_at DESC LIMIT 50`),
@@ -169,7 +169,7 @@ integrationsRouter.post("/integrations/qoyod/activate", requireAdminAuth, requir
   try {
     const reason = reasonOf(req);
     if (!reason) return res.status(400).json({ error: "reason_required" });
-    const out = await activateQoyod({ inventoryId: req.body?.inventoryId, accountId: req.body?.accountId, adminId: req.admin.id });
+    const out = await activateQoyod({ inventoryId: req.body?.inventoryId, accountId: req.body?.accountId, madaAccountId: req.body?.madaAccountId, adminId: req.admin.id });
     await logAdminAction({ adminUserId: req.admin.id, action: "qoyod_activated", entity: "integration_credential", entityId: "qoyod", newValue: out, reason, ipAddress: req.ip });
     res.json({ ok: true });
   } catch (err) { return qoyodFail(res, err, "admin/integrations:qoyod-activate", req); }
