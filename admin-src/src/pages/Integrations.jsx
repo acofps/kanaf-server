@@ -144,12 +144,16 @@ function QoyodScreen({ toast }) {
   const opt = useAsync(() => api.qoyodOptions(), []);
   const [inventoryId, setInventoryId] = useState("");
   const [accountId, setAccountId] = useState("");
+  const [madaId, setMadaId] = useState("");
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
   const [stop, setStop] = useState(false);
   const s = st.data?.settings, c = st.data?.counts, inv = opt.data?.inventories || [], acc = opt.data?.accounts || [];
   const invVal = inventoryId || String(s?.inventory_id || (inv.length === 1 ? inv[0].id : ""));
-  const accVal = accountId || String(s?.account_id || (acc.length === 1 ? acc[0].id : ""));
+  /* حسابات ميسر تُعرف من اسمها في قيود، فتأتي مختارة ويبقى التغيير متاحاً */
+  const byName = (re) => acc.find((x) => /ميسر/.test(x.name) && re.test(x.name))?.id;
+  const accVal = accountId || String(s?.account_id || byName(/فيزا|ماستر/) || (acc.length === 1 ? acc[0].id : ""));
+  const madaVal = madaId || String((s?.enabled ? s.mada_account_id : byName(/مدى/)) || "");
   const run = async (name, fn, msg) => {
     setBusy(name); setErr("");
     try { const r = await fn(); toast?.(msg(r)); st.reload(); } catch (e) { setErr(e?.arabic || e?.code || "تعذّر التنفيذ."); } finally { setBusy(""); }
@@ -160,7 +164,7 @@ function QoyodScreen({ toast }) {
       {st.loading ? <div className="py-10 flex justify-center"><Spinner /></div> : (
         <div className="grid gap-4" style={{ gridTemplateColumns: "minmax(0, 1fr)" }}>
           <Notice tone={s?.enabled ? "green" : "amber"} icon={s?.enabled ? CheckCircle2 : AlertTriangle}>
-            {s?.enabled ? <>الربط مفعّل. كل فاتورة جديدة تصدر في قيود، والمبلغ يُسجَّل في «{s.account_name}».</> : "الربط غير مفعّل. اختر المستودع والحساب ثم اضغط «تفعيل الربط»."}
+            {s?.enabled ? <>الربط مفعّل. كل فاتورة جديدة تصدر في قيود، والمبلغ يُسجَّل في «{s.account_name}»{s.mada_account_name && <>، ودفعات مدى في «{s.mada_account_name}»</>}.</> : "الربط غير مفعّل. راجع المستودع والحسابين ثم اضغط «تفعيل الربط»."}
           </Notice>
           {s?.enabled && c && (
             <Tiles items={[
@@ -178,14 +182,17 @@ function QoyodScreen({ toast }) {
                 <Field label="المستودع أو الفرع في قيود">
                   <Select value={invVal} onChange={(e) => setInventoryId(e.target.value)}><option value="">اختر…</option>{inv.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>
                 </Field>
-                <Field label="الحساب الذي تدخل فيه مبالغ ميسر">
+                <Field label="حساب بطاقات فيزا وماستركارد وغيرها">
                   <Select value={accVal} onChange={(e) => setAccountId(e.target.value)}><option value="">اختر…</option>{acc.map((x) => <option key={x.id} value={x.id}>{x.name} — {x.code}</option>)}</Select>
+                </Field>
+                <Field label="حساب بطاقات مدى">
+                  <Select value={madaVal} onChange={(e) => setMadaId(e.target.value)}><option value="">اختر…</option>{acc.map((x) => <option key={x.id} value={x.id}>{x.name} — {x.code}</option>)}</Select>
                 </Field>
                 <p className="text-[12px] leading-6" style={{ color: C.textMuted }}>
                   فواتير تنفس بحرية لها تسلسل خاص بها يبدأ من <bdi dir="ltr" className="font-bold">{st.data?.firstNumber}</bdi>، ولا يدخل في تسلسل فواتير الأكاديمية. ننشئ في قيود خدمة باسم «اشتراك تنفس+» وعميلاً عاماً باسم «عملاء تنفس بحرية». لا نرسل أسماء المشتركين ولا بريدهم. الفواتير الصادرة قبل التفعيل لا تُرسل.
                 </p>
                 <div className="flex gap-2 flex-wrap">
-                  <Button busy={busy === "on"} disabled={!invVal || !accVal || !!busy} onClick={() => run("on", () => api.qoyodActivate({ inventoryId: Number(invVal), accountId: Number(accVal) }), () => "فُعّل الربط مع قيود.")}>{s?.enabled ? "حفظ الإعداد" : "تفعيل الربط"}</Button>
+                  <Button busy={busy === "on"} disabled={!invVal || !accVal || !madaVal || !!busy} onClick={() => run("on", () => api.qoyodActivate({ inventoryId: Number(invVal), accountId: Number(accVal), madaAccountId: Number(madaVal) }), () => "فُعّل الربط مع قيود.")}>{s?.enabled ? "حفظ الإعداد" : "تفعيل الربط"}</Button>
                   {s?.enabled && <Button variant="ghost" disabled={!!busy} onClick={() => setStop(true)}>إيقاف الربط</Button>}
                 </div>
               </div>

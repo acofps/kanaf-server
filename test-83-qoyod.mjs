@@ -29,9 +29,9 @@ const fake = http.createServer(async (rq, rs) => {
   if (qy.down) return send(503, { error: "down" });
   if (rq.method === "POST") qy.posts.push({ p, raw });
   const G = rq.method === "GET";
-  if (G && p === "/accounts" && qy.unmarked) return send(200, { accounts: [{ id: 1, code: "120101", name_ar: "الأراضي" }, { id: 7, code: "110101", name_ar: "النقدية في الخزينة" }, { id: 8, code: "110201", name_ar: "البنك" }, { id: 9, code: "110202", name_ar: "بنك مؤرشف", status: "Inactive" }] });
+  if (G && p === "/accounts" && qy.unmarked) return send(200, { accounts: [{ id: 1, code: "120101", name_ar: "الأراضي" }, { id: 7, code: "110101", name_ar: "النقدية في الخزينة" }, { id: 8, code: "110201", name_ar: "البنك" }, { id: 6, code: "1103", name_ar: "المدينون" }, { id: 9, code: "110202", name_ar: "بنك مؤرشف", status: "Inactive" }] });
   if (G && p === "/accounts") return send(200, { accounts: [
-    { id: 7, code: "110201", name_ar: "البنك", type: "Bank", receive_payments: true, status: "Active" },
+    { id: 7, code: "110201", name_ar: "البنك", type: "Bank", receive_payments: true, status: "Active" }, { id: 12, code: "110103", name_ar: "مدى - ميسر", receive_payments: true, status: "Active" },
     { id: 17, code: "4101", name_ar: "المبيعات", name_en: "Sales", type: "Revenue", receive_payments: false, status: "Active" }] });
   if (G && p === "/inventories") return send(200, { inventories: [{ id: 1, ar_name: "الفرع الرئيسي", name: "Main" }] });
   if (G && p === "/product_unit_types") return send(200, { product_unit_types: [{ id: 6, unit_name: "قطعة" }, { id: 7, unit_name: " وحدة" }] });
@@ -79,14 +79,14 @@ const server = app.listen(0); const B = `http://127.0.0.1:${server.address().por
 const rq = async (m, p, b, h = {}) => { const r = await realFetch(B + p, { method: m, headers: { "Content-Type": "application/json", ...h }, body: b ? JSON.stringify(b) : undefined }); const buf = Buffer.from(await r.arrayBuffer()); let j = {}; try { j = JSON.parse(buf); } catch { /* pdf */ } return { status: r.status, body: j, buf }; };
 const admin = async (role) => { const { rows: [a] } = await query(`INSERT INTO admin_users (name,email,password_hash,role) VALUES ('q',$1,'x',$2) RETURNING id`, [`q-${role}@kanaf.test`, role]); return { Cookie: `kanaf_admin_access=${jwt.sign({ sub: a.id, role, type: "access" }, process.env.ADMIN_JWT_SECRET, { expiresIn: "15m" })}` }; };
 let U = 0, P = 0;
-async function buy() {
+async function buy(company = "mada") {
   const email = `buyer-${++U}@kanaf.test`;
   const { rows: [u] } = await query(`INSERT INTO users (name,email,password_hash,confirmed_adult,email_verified_at) VALUES ('سارة المشترية',$1,'x',true,now()) RETURNING id`, [email]);
   const h = { Authorization: `Bearer ${issueAccessToken({ id: u.id })}` };
   const c = await rq("POST", "/api/payments/create-invoice", { planId: "monthly" }, h);
   const { rows: [i] } = await query(`SELECT provider_invoice_id p FROM invoices WHERE id=$1`, [c.body.invoiceId]);
   const w = await rq("POST", "/api/payments/webhook", { id: `evt_${crypto.randomUUID()}`, type: "payment_paid", secret_token: process.env.PAYMENT_WEBHOOK_SECRET,
-    data: { id: `mo_pay_${++P}`, status: "paid", amount: 2900, currency: "SAR", invoice_id: i.p, source: { type: "creditcard", company: "mada", number: "XXXX4444" }, metadata: { kanaf_invoice_id: c.body.invoiceId } } });
+    data: { id: `mo_pay_${++P}`, status: "paid", amount: 2900, currency: "SAR", invoice_id: i.p, source: { type: "creditcard", company, number: "XXXX4444" }, metadata: { kanaf_invoice_id: c.body.invoiceId } } });
   await conf.confirmationsSettled(); await new Promise((r) => setTimeout(r, 60));
   const { rows: [row] } = await query(`SELECT i.id, i.status, i.zatca_invoice_number n, i.pdf_data FROM invoices i WHERE id=$1`, [c.body.invoiceId]);
   const { rows: [doc] } = await query(`SELECT * FROM qoyod_documents WHERE document_id=$1`, [row.id]);
@@ -113,7 +113,7 @@ try {
   r = await rq("POST", "/admin/integrations/qoyod/test", {}, owner);
   ok("Q4 فحص الاتصال ينجح بالمفتاح الصحيح", r.status === 200 && r.body.ok === true, JSON.stringify(r.body));
   r = await rq("GET", "/admin/integrations/qoyod/options", null, owner);
-  ok("Q5 الخيارات: المستودع باسمه العربي، والحسابات التي تستقبل مدفوعات فقط", r.body.inventories?.[0]?.name === "الفرع الرئيسي" && r.body.accounts?.length === 1 && r.body.accounts[0].id === 7, JSON.stringify(r.body));
+  ok("Q5 الخيارات: المستودع باسمه العربي، والحسابات التي تستقبل مدفوعات فقط", r.body.inventories?.[0]?.name === "الفرع الرئيسي" && r.body.accounts?.length === 2 && r.body.accounts[0].id === 7, JSON.stringify(r.body));
   qy.unmarked = true; r = await rq("GET", "/admin/integrations/qoyod/options", null, owner); qy.unmarked = false;
   ok("Q5b حساب بلا علامة تحصيل: تظهر حسابات النقد والبنوك النشطة", r.body.accounts?.map((x) => x.id).join() === "7,8", JSON.stringify(r.body));
   const denied = await Promise.all([rq("GET", "/admin/integrations/qoyod/status", null, support), rq("POST", "/admin/integrations/qoyod/activate", { inventoryId: 1, accountId: 7 }, support), rq("POST", "/admin/integrations/qoyod/retry", {}, support), rq("GET", "/admin/integrations/qoyod/status")]);
@@ -162,6 +162,12 @@ try {
   await query(`UPDATE billing_settings SET invoice_number_prefix='INV', credit_note_number_prefix='CN', document_number_token='KANAF'`);
   const h0 = await buy(); await query(sql); const h1 = await buy(); await query(sql); const h2 = await buy();
   ok("Q27 التسلسل المستقل: TNFS-INV-000001 ثم 2، والترحيل مرتين لا يعيد العدّ", /^INV-KANAF-/.test(h0.n) && h1.n === "TNFS-INV-000001" && h2.n === "TNFS-INV-000002" && h2.doc.reference === "TNFS-INV-000002", [h0.n, h1.n, h2.n].join());
+  await rq("PUT", "/admin/integrations/qoyod/api_key", { value: KEY }, owner);
+  r = await rq("POST", "/admin/integrations/qoyod/activate", { inventoryId: 1, accountId: 7, madaAccountId: 999 }, owner);
+  ok("Q28 حساب مدى غير موجود مرفوض", r.status === 422 && r.body.error === "qoyod_choice_invalid");
+  await rq("POST", "/admin/integrations/qoyod/activate", { inventoryId: 1, accountId: 7, madaAccountId: 12 }, owner);
+  const m = await buy("mada"), vv = await buy("visa"); const accOf = (x) => qy.payments.find((y) => y.reference === `PAY-${x.n}`)?.account_id;
+  ok("Q29 مدى إلى حسابها، وفيزا إلى حسابها", accOf(m) === "12" && accOf(vv) === "7", [accOf(m), accOf(vv)].join());
   const cn = crypto.randomUUID(); await enqueueQoyod({ query }, { kind: "credit_note", documentId: cn, reference: "CN-X" });
   ok("Q24 الإشعار الدائن يُسجَّل يدوياً ولا يُرسل", (await refDoc(cn)).status === "manual");
   await rq("DELETE", "/admin/integrations/qoyod/api_key", {}, owner);
