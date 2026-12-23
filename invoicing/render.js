@@ -249,7 +249,7 @@ async function guardedRender(html, timeoutMs) {
  */
 export async function verifyRenderer() {
   const started = Date.now();
-  const { fontFaces } = await import("./template.js");
+  const { fontFaces } = await import("./fonts.js");
   const html = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <style>${fontFaces()}
 @page{size:A4;margin:0}

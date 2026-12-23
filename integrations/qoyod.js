@@ -1,11 +1,13 @@
 import { query } from "../db/pool.js";
 import { decryptSecret, encryptionConfigured } from "./crypto.js";
+import { generateInvoicePdf } from "../invoicing/pdf.js";
+import { getBillingSettings } from "../billing/config.js";
 
 /* ============================================================
    الربط مع قيود — KANAF-ORD-0056، و0057: سلسلة تنفس بحرية مستقلة (TNFS-INV) عن سلسلة الأكاديمية (AC) في الحساب نفسه (التوثيق: https://apidoc.qoyod.com)
 
-   دفعة ناجحة ← فاتورتنا برقمها ← فاتورة معتمدة في قيود بالرقم نفسه ← سداد مسجَّل عليها ← ملف قيود
-   يحلّ محلّ ملفنا، فيستلم العميل وثيقة واحدة هي التي يبلّغ بها قيود الهيئة.
+   دفعة ناجحة ← فاتورتنا برقمها ← فاتورة معتمدة في قيود بالرقم نفسه ← سداد مسجَّل عليها ← رمز QR الذي
+   أصدره قيود يُطبع على تذكرتنا (KANAF-ORD-0059)، فيستلم العميل وثيقة واحدة بتصميمنا وبياناتها هي المبلَّغ بها الهيئة.
 
    • لا تكرار: reference في قيود فريد وهو رقم فاتورتنا، ويُبحث به قبل كل إنشاء — فإعادة المحاولة بعد
      انقطاع لا تنشئ فاتورة ثانية. والسداد لا يُسجَّل إن كان المدفوع يغطي الإجمالي.
@@ -161,6 +163,58 @@ async function fetchPdf(key, qoyodId) {
   return buf;
 }
 
+/* رمز الفاتورة: حقول TLV بقاعدة 64. الحقل 6 (بصمة الفاتورة) وما بعده لا يوجد إلا في رمز المرحلة الثانية. */
+export function readZatcaQr(text) {
+  if (typeof text !== "string" || !/^[A-Za-z0-9+/=\s]{40,4000}$/.test(text)) return null;
+  const b = Buffer.from(text, "base64"); const f = {};
+  for (let i = 0; i < b.length;) {
+    const len = b[i + 1]; const end = i + 2 + len;
+    if (len === undefined || end > b.length) return null;
+    f[b[i]] = b.subarray(i + 2, end); i = end;
+  }
+  if (!f[1] || !f[2] || !f[4]) return null;
+  return { text: text.replace(/\s+/g, ""), sellerName: f[1].toString("utf8"), vatNumber: f[2].toString("utf8"), total: f[4].toString("utf8"), stamped: Boolean(f[6] && f[7]) };
+}
+
+/* قيود يختم الفاتورة ويبلّغ بها بعد اعتمادها بلحظات، فالرمز المختوم قد لا يكون في أول قراءة: نقرأ عدة مرات. */
+const QR_TRIES = 7;
+const qrDelay = () => (process.env.NODE_ENV !== "production" && process.env.QOYOD_QR_DELAY_MS ? Number(process.env.QOYOD_QR_DELAY_MS) : 3500);
+async function fetchQr(find, amountSar) {
+  let shape = "none";
+  for (let n = 0; n < QR_TRIES; n++) {
+    if (n) await new Promise((r) => setTimeout(r, qrDelay()));
+    const row = await find();
+    for (const raw of [row?.zatca_details?.qr_code, row?.qrcode_string]) {
+      if (!raw) continue;
+      const qr = readZatcaQr(raw);
+      if (!qr) { shape = `unreadable:${String(raw).length}:${/^data:|^https?:/.exec(String(raw))?.[0] || "text"}`; continue; }
+      if (cents(qr.total) !== cents(amountSar)) throw new QoyodError("qoyod_total_mismatch", `QR ${qr.total} / ${amountSar}`);
+      if (qr.stamped) return { qr, shape: `stamped:try${n + 1}` };
+      shape = "unstamped";
+    }
+  }
+  return { qr: null, shape };
+}
+
+async function ticketFor(invoiceId, qr) {
+  const { rows: [i] } = await query(
+    `SELECT i.zatca_invoice_number, i.amount_sar, i.zatca_issued_at, st.*, sp.name AS plan_name, u.name AS user_name
+       FROM invoices i JOIN invoice_state st ON st.invoice_id = i.id LEFT JOIN users u ON u.id = i.user_id
+       LEFT JOIN subscription_plans sp ON sp.plan_key = i.plan_id WHERE i.id = $1`, [invoiceId]);
+  if (!i) throw new QoyodError("invoice_missing");
+  const line = i.line_items?.[0] || {};
+  const { pdfBuffer } = await generateInvoicePdf({
+    qr, settings: { ...(await getBillingSettings()), vatRate: Number(i.vat_rate), pricesIncludeVat: i.prices_include_vat },
+    taxSettings: { legalName: i.seller_legal_name, vatNumber: i.seller_vat_number, address: i.seller_address },
+    invoice: {
+      invoiceNumber: i.zatca_invoice_number, planName: String(line.description || "").split("— ").pop() || i.plan_name, totalSar: i.amount_sar, discountSar: i.discount_sar,
+      issuedAt: i.zatca_issued_at, buyerName: i.buyer_name || i.user_name, buyerEmail: i.buyer_email,
+      periodStart: i.period_start, periodEnd: i.period_end, paymentMethod: line.payment_method, paymentBrand: line.payment_brand,
+    },
+  });
+  return pdfBuffer;
+}
+
 async function pushInvoice(key, s, doc) {
   const { rows: [i] } = await query(
     `SELECT i.id, i.amount_sar, i.zatca_issued_at, sp.name AS plan_name, st.vat_rate,
@@ -189,7 +243,11 @@ async function pushInvoice(key, s, doc) {
       reference: `PAY-${doc.reference}`, invoice_id: String(inv.id), account_id: String(/^mada$/i.test(i.card_brand || "") && s.mada_account_id ? s.mada_account_id : s.account_id),
       date: riyadhDay(i.zatca_issued_at), amount: Number(i.amount_sar).toFixed(2) } } });
   }
-  const pdf = await fetchPdf(key, inv.id);
+  /* الرمز المختوم شرط الوثيقة. إن لم يظهر حتى المحاولة الرابعة (نحو 35 دقيقة) يستلم العميل ملف قيود نفسه بدل أن ينتظر. */
+  const { qr, shape } = await fetchQr(find, i.amount_sar);
+  if (!qr && doc.attempts < 4) throw new QoyodError("qoyod_qr_pending", shape);
+  const pdf = qr ? await ticketFor(i.id, qr) : await fetchPdf(key, inv.id);
+  console.log(`[qoyod] ${doc.reference}: ${qr ? "تذكرة برمز قيود" : "ملف قيود"} (${shape})`);
   await query(`UPDATE invoices SET pdf_data = $2, updated_at = now() WHERE id = $1`, [i.id, pdf]);
 }
 

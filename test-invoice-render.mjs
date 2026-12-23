@@ -24,9 +24,8 @@ import fs from "fs";
 import os from "os";
 import path from "path";
 import { execFileSync } from "child_process";
-import { generateInvoicePdf, generateCreditNotePdf } from "./invoicing/pdf.js";
+import { generateInvoicePdf, generateCreditNotePdf, paymentInstrumentLabel } from "./invoicing/pdf.js";
 import { renderHtmlToPdf, closeBrowser, verifyRenderer } from "./invoicing/render.js";
-import { paymentInstrumentLabel } from "./invoicing/template.js";
 import { formatDocumentNumber, splitVat } from "./billing/config.js";
 
 /**
@@ -161,18 +160,18 @@ try {
   if (HAS_POPPLER) {
     ok("T15 الفاتورة صفحة واحدة", pagesOf(invPath) === 1, String(pagesOf(invPath)));
     const t = textOf(invPath);
-    const need = ["INV-KANAF-000001", "300000000000003", "customer@example.com", "29.00", "25.22", "3.78"];
+    const need = ["INV-KANAF-000001", "300000000000003", "29.00", "25.22", "3.78"];
     const missing = need.filter((s) => !t.includes(s));
     ok("T16 كل الأرقام والمعرّفات مطبوعة ومستخرَجة", missing.length === 0, missing.join(","));
     // هذا هو الفحص الجوهري: العطب الأصلي كان يُخرج حروفاً مفكّكة
     // مقلوبة، فلا تُستخرج ككلمات عربية أصلاً.
-    const words = ["فاتورة", "الفاتورة", "بيانات", "العميل", "تفاصيل", "نواف", "الخصم"];
+    const words = ["فاتورة", "العميل", "نواف", "المبلغ", "مدى"];
     const lost = words.filter((w) => !t.includes(w));
     ok("T17 العربية نص حقيقي متّصل قابل للاستخراج", lost.length === 0, lost.join(","));
     ok("T18 أرقام الوثيقة لاتينية لا عربية-هندية", !/[٠-٩]/.test(t));
-    /* pdftotext يُدرج مسافة بعد «ر» (حرف لا يتصل بما بعده) فيستخرج «بحر ية»؛ الصفحة نفسها سليمة
-       (رُوجعت مرئياً بعد تسمية «تنفس بحرية»). المقارنة بلا مسافات لهذا السبب وحده. */
-    ok("T19 لاحقة اسم المنشأة تظهر في العرض", t.replace(/\s+/g, "").includes("خدماتمنصةتنفسبحرية"));
+    /* pdftotext يُدرج مسافة بعد «ر» (حرف لا يتصل بما بعده)؛ ويبدّل حرفين داخل الحروف المركّبة (ضر، بر)، فتُختار كلمات بلا تركيب. */
+    const flat = t.replace(/[\s\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, "");
+    ok("T19 اسم المنشأة والعلامة ونوع الوثيقة على التذكرة", ["مؤسسةتنفسبحرية", "فاتورة", "مدفوعة"].every((x) => flat.includes(x)), flat.slice(0, 300));
   } else {
     skip("T15-T19 فحوص النص وعدد الصفحات", "poppler-utils غير مثبّتة");
   }
@@ -181,8 +180,8 @@ try {
   const late = await generateInvoicePdf({ taxSettings: TAX, settings: SETTINGS, invoice: baseInvoice({ issuedAt: new Date("2026-08-08T21:30:05.123Z"), periodStart: new Date("2026-08-08T21:30:05.123Z"), periodEnd: new Date("2026-09-07T21:30:05.123Z") }) });
   ok("T19b وقت QR بالثواني بلا أجزاء", parseTlv(late.qrPayload).timestamp === "2026-08-08T21:30:05Z", parseTlv(late.qrPayload).timestamp);
   if (HAS_POPPLER) {
-    const lt = textOf(writeTmp("late.pdf", late.pdfBuffer));
-    ok("T19c التاريخ والفترة بتوقيت الرياض", lt.includes("2026-08-09 00:30:05") && lt.includes("2026-09-08") && !lt.includes("2026-08-08"), lt.slice(0, 400));
+    const lf = textOf(writeTmp("late.pdf", late.pdfBuffer)).replace(/[\s\u200e\u200f\u202a-\u202e\u2066-\u2069]+/g, "");
+    ok("T19c التاريخ والفترة بتوقيت الرياض", /9أغسطس/.test(lf) && lf.includes("12:30") && /8سبتم\S\S2026/.test(lf) && !/8أغسطس/.test(lf), lf.slice(0, 400));
   }
 
   /* ---------- 5) الخصم ---------- */
@@ -294,8 +293,8 @@ try {
     sparse.pdfBuffer.subarray(0, 5).toString() === "%PDF-");
   if (HAS_POPPLER) {
     const t = textOf(writeTmp("sparse.pdf", sparse.pdfBuffer));
-    ok("T39 الغائب يُعرض شرطة لا كلمة undefined أو null",
-      !t.includes("undefined") && !t.includes("null") && t.includes("—"));
+    ok("T39 الغائب يُحذف سطره، ولا undefined ولا null، والعميل ببريده إن غاب اسمه",
+      !t.includes("undefined") && !t.includes("null") && !t.includes("وسيلة الدفع") && t.includes("customer@example.com"));
     ok("T40 الوثيقة الناقصة ما زالت صفحة واحدة", pagesOf(writeTmp("sparse.pdf", sparse.pdfBuffer)) === 1);
   } else {
     skip("T39-T40 فحوص البيانات الناقصة", "poppler-utils غير مثبّتة");
