@@ -179,10 +179,10 @@ function QoyodScreen({ toast }) {
                   <Select value={invVal} onChange={(e) => setInventoryId(e.target.value)}><option value="">اختر…</option>{inv.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</Select>
                 </Field>
                 <Field label="الحساب الذي تدخل فيه مبالغ ميسر">
-                  <Select value={accVal} onChange={(e) => setAccountId(e.target.value)}><option value="">اختر…</option>{acc.map((x) => <option key={x.id} value={x.id}>{x.name} {x.code}</option>)}</Select>
+                  <Select value={accVal} onChange={(e) => setAccountId(e.target.value)}><option value="">اختر…</option>{acc.map((x) => <option key={x.id} value={x.id}>{x.name} — {x.code}</option>)}</Select>
                 </Field>
                 <p className="text-[12px] leading-6" style={{ color: C.textMuted }}>
-                  ننشئ في قيود خدمة باسم «اشتراك تنفس+» وعميلاً عاماً باسم «عملاء تنفس بحرية». لا نرسل أسماء المشتركين ولا بريدهم. الفواتير الصادرة قبل التفعيل لا تُرسل.
+                  فواتير تنفس بحرية لها تسلسل خاص بها يبدأ من <bdi dir="ltr" className="font-bold">{st.data?.firstNumber}</bdi>، ولا يدخل في تسلسل فواتير الأكاديمية. ننشئ في قيود خدمة باسم «اشتراك تنفس+» وعميلاً عاماً باسم «عملاء تنفس بحرية». لا نرسل أسماء المشتركين ولا بريدهم. الفواتير الصادرة قبل التفعيل لا تُرسل.
                 </p>
                 <div className="flex gap-2 flex-wrap">
                   <Button busy={busy === "on"} disabled={!invVal || !accVal || !!busy} onClick={() => run("on", () => api.qoyodActivate({ inventoryId: Number(invVal), accountId: Number(accVal) }), () => "فُعّل الربط مع قيود.")}>{s?.enabled ? "حفظ الإعداد" : "تفعيل الربط"}</Button>

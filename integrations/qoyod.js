@@ -2,7 +2,7 @@ import { query } from "../db/pool.js";
 import { decryptSecret, encryptionConfigured } from "./crypto.js";
 
 /* ============================================================
-   الربط مع قيود — KANAF-ORD-0056 (التوثيق: https://apidoc.qoyod.com)
+   الربط مع قيود — KANAF-ORD-0056، و0057: سلسلة تنفس بحرية مستقلة (TNFS-INV) عن سلسلة الأكاديمية (AC) في الحساب نفسه (التوثيق: https://apidoc.qoyod.com)
 
    دفعة ناجحة ← فاتورتنا برقمها ← فاتورة معتمدة في قيود بالرقم نفسه ← سداد مسجَّل عليها ← ملف قيود
    يحلّ محلّ ملفنا، فيستلم العميل وثيقة واحدة هي التي يبلّغ بها قيود الهيئة.
@@ -59,14 +59,29 @@ export async function testQoyod(key) {
   catch (e) { return { ok: false, error: e.code || "error" }; }
 }
 
+/* حسابات التحصيل: ما علّمه قيود بأنه يقبل التحصيل. الحساب الحقيقي أعاد القائمة بلا هذه العلامة (23 ديسمبر 2026)
+   مع أن سندات الأكاديمية تُسجَّل على «النقدية في الخزينة 110101» — فالبديل حسابات النقد والبنوك (الرمز 110…). */
+const flagged = (v) => v === true || /^(true|1|yes)$/i.test(String(v ?? ""));
+const active = (a) => !/^inactive$/i.test(String(a.status || ""));
+async function collectionAccounts(key) {
+  const all = listOf(await call(key, "/accounts"), "accounts").filter(active);
+  const marked = all.filter((a) => flagged(a.receive_payments));
+  if (marked.length) return marked;
+  console.warn(`[qoyod] لا حساب معلَّماً للتحصيل. عدد الحسابات ${all.length}، والحقول: ${Object.keys(all[0] || {}).join(",")}`);
+  const cash = (rows) => rows.filter((a) => /^110\d/.test(String(a.code || "")));
+  const local = cash(all);
+  if (local.length) return local;
+  const searched = cash(listOf(await call(key, `/accounts${q({ code_start: "110" })}`).catch(() => null), "accounts").filter(active));
+  return searched.length ? searched : all;
+}
+
 /** ما يختار منه المالك: المستودع (الفرع)، والحساب الذي تدخل فيه المبالغ. */
 export async function qoyodOptions(key) {
-  const [inv, acc] = await Promise.all([call(key, "/inventories"), call(key, "/accounts")]);
+  const [inv, acc] = await Promise.all([call(key, "/inventories"), collectionAccounts(key)]);
   const name = (x) => x.ar_name || x.name_ar || x.name || x.name_en || String(x.id);
   return {
     inventories: listOf(inv, "inventories").map((x) => ({ id: Number(x.id), name: name(x) })),
-    accounts: listOf(acc, "accounts").filter((a) => a.receive_payments === true && a.status !== "Inactive")
-      .map((a) => ({ id: Number(a.id), name: name(a), code: a.code || "" })),
+    accounts: acc.map((a) => ({ id: Number(a.id), name: name(a), code: a.code || "" })),
   };
 }
 
@@ -157,6 +172,7 @@ async function pushInvoice(key, s, doc) {
     inv = one(await call(key, "/invoices", { method: "POST", body: { invoice: {
       contact_id: Number(s.contact_id), reference: doc.reference, description: `اشتراك تنفس+ — ${i.plan_name || ""}`.trim(),
       issue_date: day, due_date: day, status: "Approved", inventory_id: Number(s.inventory_id),
+      payment_method: 48, // بطاقة بنكية (ميسر) — القيمة المجرَّبة في ربط الأكاديمية
       line_items: [{ product_id: Number(s.product_id), description: i.plan_name || "", quantity: 1, unit_price: Number(i.amount_sar),
         tax_percent: Number((Number(i.vat_rate ?? 0.15) * 100).toFixed(2)), is_inclusive: true }],
     } } }), "invoice");

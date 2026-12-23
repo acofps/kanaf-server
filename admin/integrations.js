@@ -4,6 +4,7 @@ import { requireAdminAuth, requirePermission, logAdminAction, fail } from "./mid
 import { INTEGRATIONS, isKnownField } from "../integrations/catalog.js";
 import { encryptionConfigured, encryptSecret, decryptSecret, last4 } from "../integrations/crypto.js";
 import { expectedUnavailable } from "../ops/http-errors.js";
+import { getBillingSettings, formatDocumentNumber } from "../billing/config.js";
 import { testQoyod, qoyodKey, qoyodOptions, activateQoyod, deactivateQoyod, sweepQoyod, QoyodError } from "../integrations/qoyod.js";
 
 /* ============================================================
@@ -145,13 +146,14 @@ const qoyodFail = (res, err, at, req) => (err instanceof QoyodError
 
 integrationsRouter.get("/integrations/qoyod/status", requireAdminAuth, requirePermission(PERM), async (req, res) => {
   try {
-    const [{ rows: [s] }, { rows: [c] }, { rows: open }] = await Promise.all([
+    const [b, { rows: [s] }, { rows: [c] }, { rows: open }] = await Promise.all([
+      getBillingSettings(),
       query(`SELECT enabled, account_name, inventory_id, account_id, activated_at FROM qoyod_settings`),
       query(`SELECT count(*) FILTER (WHERE status = 'synced')::int AS synced, count(*) FILTER (WHERE status IN ('pending','processing'))::int AS pending,
                     count(*) FILTER (WHERE status = 'failed')::int AS failed, count(*) FILTER (WHERE status = 'manual')::int AS manual FROM qoyod_documents`),
       query(`SELECT document_id, kind, reference, status, last_error, attempts, updated_at FROM qoyod_documents WHERE status <> 'synced' ORDER BY created_at DESC LIMIT 50`),
     ]);
-    res.json({ settings: s || { enabled: false }, counts: c, open, keyConfigured: Boolean(await qoyodKey()) });
+    res.json({ settings: s || { enabled: false }, counts: c, open, firstNumber: formatDocumentNumber(b.invoiceNumberPrefix, b.documentNumberToken, 1), keyConfigured: Boolean(await qoyodKey()) });
   } catch (err) { return fail(res, err, "admin/integrations:qoyod-status", req); }
 });
 
