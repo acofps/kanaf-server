@@ -7,7 +7,7 @@ import { requireDedicatedDatabase } from "./test-support/guard.mjs"; // يجب �
  *  ثم نقرأ ما وصل فعلاً:
  *   M1 التسجيل يُخرج رسالة تحقق، ونصّها وجزء HTML منها موقَّعان «فريق تنفس بحرية / tanfs.net»
  *   M2 لا «kanaf.me» ولا «كنف» في أي جزء من الرسالة
- *   M3 إشعار «عندك حساب مسبقاً» يحيل إلى app.tanfs.net
+ *   M3 إشعار «عندك حساب مسبقاً» يحيل إلى tanfs.net
  *   M4 المُرسِل من EMAIL_FROM والشعار مرفق cid
  *
  *  الحارس يفرّغ متغيّرات SMTP؛ تُضبط هنا بعده إلى المستقبِل المحلي وحده.
@@ -116,7 +116,7 @@ try {
   r = await post("/api/auth/register", { name: "سارة", email: EMAIL, password: "Tanfs-Mime-2026-a", confirmedAdult: true, agreedPolicy: true });
   await waitMail(2);
   const notice = parts(inbox[1]?.data || "").find((p) => p.type === "text/plain")?.text || "";
-  ok("M3 «عندك حساب مسبقاً» يحيل إلى app.tanfs.net وموقَّع tanfs.net", notice.includes("app.tanfs.net") && /tanfs\.net\s*$/.test(notice.trim()) && !/kanaf\.me/.test(notice), JSON.stringify(notice.slice(-120)));
+  ok("M3 «عندك حساب مسبقاً» يحيل إلى tanfs.net وموقَّع tanfs.net", /من tanfs\.net/.test(notice) && /tanfs\.net\s*$/.test(notice.trim()) && !/kanaf\.me/.test(notice), JSON.stringify(notice.slice(-120)));
 } catch (e) { R.push(["!! stopped: " + String(e.stack || e).slice(0, 300), false]); }
 
 let p = 0, f = 0;
