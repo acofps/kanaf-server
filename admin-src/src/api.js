@@ -89,6 +89,9 @@ export const api = {
   listIntegrations: () => req("/integrations"),
   setIntegrationKey: (service, key, value) => req(`/integrations/${service}/${key}`, { method: "PUT", body: { value } }),
   deleteIntegrationKey: (service, key) => req(`/integrations/${service}/${key}`, { method: "DELETE" }),
+  qoyodStatus: () => req("/integrations/qoyod/status"), qoyodOptions: () => req("/integrations/qoyod/options"),
+  qoyodActivate: (body) => req("/integrations/qoyod/activate", { method: "POST", body }),
+  qoyodDeactivate: () => req("/integrations/qoyod/deactivate", { method: "POST" }), qoyodRetry: () => req("/integrations/qoyod/retry", { method: "POST" }),
   testIntegration: (service) => req(`/integrations/${service}/test`, { method: "POST" }),
   getUser: (id) => req(`/users/${id}`),
   /* KANAF-ORD-0013 §4.3 — تعديل الملف يُسجَّل بالقيمتين، والسبب تلقائي من الخادم (ملحق القرار 1) */

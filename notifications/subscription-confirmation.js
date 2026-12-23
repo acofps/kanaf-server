@@ -2,6 +2,7 @@ import { query } from "../db/pool.js";
 import { renderMessage } from "./messages.js";
 import { sendSystemEmail, logSystemMessage } from "./system-log.js";
 import { notifyUser } from "./service.js";
+import { documentReadySql, waitQoyod } from "../integrations/qoyod.js";
 
 /* ============================================================
    بريد تأكيد الاشتراك مع الفاتورة — KANAF-ORD-0035/6
@@ -51,10 +52,11 @@ export function queueSubscriptionConfirmation(result) {
 export async function sendSubscriptionConfirmation(result) {
   try {
     if (!result || result.outcome !== "subscription_activated" || !result.paymentId) return { sent: false, reason: "not_a_new_subscription" };
+    if (result.invoiceId) await waitQoyod(result.invoiceId); // KANAF-ORD-0056: الملف المرفق نسخة قيود إن كان الربط مفعّلاً
 
     const { rows: [row] } = await query(
       `SELECT p.id AS payment_id, p.amount, p.currency, p.status AS payment_status,
-              i.id AS invoice_id, i.zatca_invoice_number, i.pdf_data,
+              i.id AS invoice_id, i.zatca_invoice_number, CASE WHEN ${documentReadySql("i.id")} THEN i.pdf_data END AS pdf_data,
               u.id AS user_id, u.name, u.email, u.deleted_at,
               sp.name AS plan_name,
               COALESCE(ist.period_start, ss.current_period_start) AS period_start,

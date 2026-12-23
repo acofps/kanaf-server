@@ -30,9 +30,9 @@ export const INTEGRATIONS = {
     test: "whatsapp_phone_number",
   },
   qoyod: {
-    label: "المحاسبة — قيود", used: false, use: "لم يُربط بعد، فلا تُنقل الفواتير إلى قيود.",
+    label: "الفواتير — قيود", used: true, use: "بعد التفعيل تصدر كل فاتورة في قيود، وهو يرسلها إلى هيئة الزكاة والضريبة.",
     fields: { api_key: "مفتاح API" },
-    test: null, // يحتاج توثيق قيود الرسمي — لم يُتحقَّق منه في هذا الأمر
+    test: "qoyod_accounts",
   },
   moyasar: {
     label: "الدفع — ميسر", used: false, use: "الدفع يعمل من إعداد الخادم. ما تحفظه هنا لا يغيّره.",
