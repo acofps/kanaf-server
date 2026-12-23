@@ -108,7 +108,10 @@ try {
   /* استثناء واحد صريح (KANAF-ORD-0013 §4.4 و§9.5): قنوات المراسلة تقرأ اعتماداتها المحفوظة (واتساب/SMS)
      لتعمل أو تُعرض معطّلة — notifications/channels.js يستورد integrations/crypto.js وحده. لا علاقة له بالدفع،
      وأي استيراد آخر منه (الخصم، أو غير crypto) يُسقط الفحص. */
-  const ALLOWED = { "notifications/channels.js": /from\s+["']\.\.\/integrations\/crypto\.js["']/g };
+  /* استثناء ثانٍ بطلب المالك (KANAF-ORD-0056): الفواتير تُرسل إلى قيود — هذه الملفات تستورد integrations/qoyod.js وحده. */
+  const QOYOD = /from\s+["']\.{1,2}\/integrations\/qoyod\.js["']/g;
+  const ALLOWED = { "notifications/channels.js": /from\s+["']\.\.\/integrations\/crypto\.js["']/g,
+    ...Object.fromEntries(["payments/routes.js", "payments/webhook.js", "invoicing/generate.js", "notifications/subscription-confirmation.js", "index.js"].map((f) => [f, QOYOD])) };
   const linked = scan.filter((f) => {
     const src = fs.readFileSync(f, "utf8").replace(ALLOWED[f] || /$^/, "");
     return /from\s+["'][^"']*(billing\/discounts|integrations\/)/.test(src);
@@ -160,7 +163,7 @@ try {
   r = await call("POST", "/admin/integrations/moyasar/test", { reason: "فحص" });
   ok("K13 فحص الاتصال بمزوّد وهمي: ok، والمفتاح فُكّ تشفيره داخل الخادم فقط",
     r.status === 200 && r.body.ok === true && r.body.httpStatus === 200 && seen.length === 1 && seen[0].auth === `Basic ${Buffer.from(`${SECRET}:`).toString("base64")}` && !r.raw.includes(SECRET.slice(0, 12)), r.raw);
-  r = await call("POST", "/admin/integrations/qoyod/test", { reason: "فحص" });
+  r = await call("POST", "/admin/integrations/sms/test", { reason: "فحص" });
   ok("K14 خدمة بلا فحص موثَّق → 501 صريح لا تخمين", r.status === 501 && r.body.error === "test_not_available");
   r = await call("DELETE", "/admin/integrations/moyasar/secret_key", { reason: "حذف" });
   const after = (await call("GET", "/admin/integrations")).body.services.find((s) => s.service === "moyasar").fields.find((f) => f.key === "secret_key");

@@ -76,6 +76,7 @@ const ACTION_LABEL = {
   notification_cancel: "إلغاء حملة إشعارات",
   admin_account_created_direct: "إضافة حساب إدارة", admin_account_pages_changed: "تغيير صفحات مسؤول",
   autorenew_disable: "إيقاف التجديد التلقائي لعضو", discount_code_create: "إنشاء كود خصم", discount_code_toggle: "تفعيل كود خصم أو إيقافه",
+  qoyod_activated: "تفعيل ربط قيود", qoyod_deactivated: "إيقاف ربط قيود", qoyod_retry: "إعادة الإرسال إلى قيود",
   integration_connection_test: "فحص اتصال خدمة", integration_credential_set: "حفظ مفتاح خدمة", integration_credential_replace: "استبدال مفتاح خدمة", integration_credential_delete: "حذف مفتاح خدمة",
   manual_subscription_edit: "تعديل اشتراك عضو", manual_subscription_grant: "منح اشتراك لعضو", member_purged: "حذف نهائي لحساب",
   message_definition_edit: "تعديل نص رسالة", message_definition_reset: "إعادة رسالة إلى نصها الأصلي", message_test_sent: "إرسال رسالة تجريبية",

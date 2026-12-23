@@ -1,6 +1,7 @@
 import { query } from "../db/pool.js";
 import { generateInvoicePdf, generateCreditNotePdf } from "./pdf.js";
 import { getBillingSettings, formatDocumentNumber } from "../billing/config.js";
+import { enqueueQoyod } from "../integrations/qoyod.js";
 
 /**
  * وسيلة الدفع كما سُجّلت على الدفعة نفسها.
@@ -146,6 +147,8 @@ export async function generateAndStoreInvoice({
     ]
   );
 
+  await enqueueQoyod(runner, { kind: "invoice", documentId: invoiceId, reference: invoiceNumber }); // KANAF-ORD-0056
+
   return { invoiceNumber, subtotalSar, vatSar, totalSar: totalFormatted, vatRate: settings.vatRate };
 }
 
@@ -235,5 +238,6 @@ export async function generateAndStoreCreditNote({
      qrPayload, issuedAt, pdfBuffer, providerRefundId || null]
   );
 
+  await enqueueQoyod(runner, { kind: "credit_note", documentId: rows[0].id, reference: creditNoteNumber });
   return { creditNoteId: rows[0].id, creditNoteNumber, subtotalSar, vatSar, totalSar };
 }

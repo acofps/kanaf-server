@@ -1,3 +1,4 @@
+import { documentReadySql } from "../integrations/qoyod.js";
 import express from "express";
 import { query, withTransaction } from "../db/pool.js";
 import { createInvoice } from "./moyasar.js";
@@ -188,7 +189,7 @@ paymentsRouter.get("/status/:invoiceId", requireUserAuth, async (req, res) => {
   try {
     const { rows } = await query(
       `SELECT i.id, i.status, i.amount_sar, i.zatca_invoice_number,
-              (i.pdf_data IS NOT NULL) AS has_pdf
+              (i.pdf_data IS NOT NULL AND ${documentReadySql("i.id")}) AS has_pdf
        FROM invoices i WHERE i.id = $1 AND i.user_id = $2`,
       [req.params.invoiceId, req.userId]
     );
@@ -362,7 +363,7 @@ paymentsRouter.get("/invoices", requireUserAuth, async (req, res) => {
     const { rows } = await query(
       `SELECT i.id, i.zatca_invoice_number AS invoice_number, i.plan_id, i.amount_sar,
               i.subtotal_sar, i.vat_sar, i.status, i.zatca_issued_at, i.created_at,
-              (i.pdf_data IS NOT NULL) AS has_pdf,
+              (i.pdf_data IS NOT NULL AND ${documentReadySql("i.id")}) AS has_pdf,
               COALESCE(st.currency, 'SAR') AS currency, st.vat_rate,
               sp.name AS plan_name
        FROM invoices i
@@ -409,7 +410,7 @@ paymentsRouter.get("/invoices/:id/pdf", requireUserAuth, async (req, res) => {
   try {
     const { rows } = await query(
       `SELECT pdf_data, zatca_invoice_number FROM invoices
-       WHERE id = $1 AND user_id = $2 AND status IN ('paid', 'refunded')`,
+       WHERE id = $1 AND user_id = $2 AND status IN ('paid', 'refunded') AND ${documentReadySql("invoices.id")}`,
       [req.params.id, req.userId]
     );
     const invoice = rows[0];
