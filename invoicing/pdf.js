@@ -60,9 +60,9 @@ export function paymentInstrumentLabel(method, brand) {
 }
 
 /* المطبوع بتوقيت الرياض («23 ديسمبر 2026، 4:29 م»)، ورمز QR يحمل اللحظة نفسها بصيغة UTC (KANAF-ORD-0056). */
-const RIYADH = { timeZone: "Asia/Riyadh", calendar: "gregory", numberingSystem: "latn" };
-const dayFmt = new Intl.DateTimeFormat("ar-SA", { ...RIYADH, day: "numeric", month: "long", year: "numeric" });
-const timeFmt = new Intl.DateTimeFormat("ar-SA", { ...RIYADH, hour: "numeric", minute: "2-digit", hour12: true });
+const RIYADH = { timeZone: "Asia/Riyadh" };
+const dayFmt = new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { ...RIYADH, day: "numeric", month: "long", year: "numeric" });
+const timeFmt = new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { ...RIYADH, hour: "numeric", minute: "2-digit", hour12: true });
 const clean = (s) => s.replace(/[\u200e\u200f\u061c]/g, "").replace(/\u202f|\u00a0/g, " ");
 const dayLabel = (d) => clean(dayFmt.format(new Date(d))).replace(/ هـ| م$/, "");
 const stampLabel = (d) => `${dayLabel(d)}، ${clean(timeFmt.format(new Date(d)))}`;

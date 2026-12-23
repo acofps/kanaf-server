@@ -15,9 +15,10 @@ import { getUserSubscription } from "./subscription.js";
 
    ما يُعرض ومتى:
      • المفتاح AUTORENEW_ENABLED معطَّل ← لا عرض ولا حفظ بطاقة (لا وعد لا يُوفى، ولا بطاقة بلا غرض).
-     • العضو مستحقّ الآن (اشتراك ساري) ← الدفعة ستكون تجديداً (renewal_activated)، ولا موافقة عند
-       التجديد (§3-5)؛ فلا عرض ولا حفظ بطاقة. ومن له بطاقة بلا موافقة يفعّلها من «حسابي» (§3-6).
-     • غير ذلك ← عرض كامل، وsave_card مفعَّل افتراضاً (§1-3).
+     • العضو مستحقّ الآن وتجديده التلقائي سارٍ على الباقة نفسها ← الدفعة تمديد، وموافقته باقية كما هي؛
+       فلا عرض ولا حفظ بطاقة.
+     • غير ذلك ← عرض كامل، وsave_card مفعَّل افتراضاً (§1-3). ويشمل مشتركاً سارياً بلا تجديد تلقائي يدفع
+       من جديد (KANAF-ORD-0060، قرار المالك 23 ديسمبر 2026: كل اشتراك يتجدد تلقائياً من بطاقته).
    ============================================================ */
 
 /* ============================================================
@@ -68,7 +69,11 @@ export async function checkoutAutorenewOffer(userId, plan, amountDueSar) {
   if (!autorenewEnabled()) return null;
   if (!(Number(plan.price_sar) > 0)) return null;
   const sub = await getUserSubscription(userId);
-  if (sub && sub.entitled === true) return null;
+  if (sub && sub.entitled === true) {
+    const { rows: [live] } = await query(
+      `SELECT 1 FROM autorenew_consents WHERE user_id = $1 AND revoked_at IS NULL AND plan_key = $2`, [userId, plan.plan_key]);
+    if (live) return null;
+  }
   const renewalAmountSar = frozenRenewalAmount({ planPriceSar: plan.price_sar, amountPaidSar: amountDueSar });
   const { screen, record } = checkoutScreen({ planName: plan.name, dueTodaySar: amountDueSar, renewalAmountSar, durationDays: plan.duration_days });
   return { consentVersion: CONSENT_VERSION, renewalAmountSar, screen, consentText: record };
@@ -104,7 +109,7 @@ export async function autoConsentAfterPayment(result, card) {
     if (!inv.has_checkout) return { consent: false, reason: "no_checkout_offer" };
     let reason;
     if (!inv.consent_text) reason = "not_offered";
-    else if (result.outcome !== "subscription_activated") reason = `skipped:${result.outcome}`;
+    else if (!["subscription_activated", "renewal_activated"].includes(result.outcome)) reason = `skipped:${result.outcome}`;
     else if (!card?.saved) reason = `card_not_saved:${card?.reason || "unknown"}`;
     else {
       const amount = Number(inv.renewal_amount_sar);

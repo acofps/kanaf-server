@@ -32,7 +32,7 @@ function normalizeMoyasar(p) {
 const moyasarRenewalProvider = {
   name: "moyasar",
   async chargeToken({ token, amountHalalas, currency, idempotencyKey, description, metadata }) {
-    const p = await createTokenPayment({ token, amountHalalas, currency, givenId: idempotencyKey, description, metadata });
+    const p = await createTokenPayment({ token, amountHalalas, currency, givenId: idempotencyKey, description, metadata, callbackUrl: process.env.APP_BASE_URL || "https://tanfs.net" });
     return normalizeMoyasar(p);
   },
 };

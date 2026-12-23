@@ -77,6 +77,9 @@ export const ERROR_AR = {
   /* أكواد الخصم */
   invalid_code_format: "الكود من 3 إلى 32 خانة: حروف لاتينية وأرقام و- و_ فقط. أطِل الكود أو احذف ما سوى ذلك.",
   invalid_kind: "اختر نوع الخصم: نسبة أو مبلغ.",
+  publishable_key_is_secret: "هذا المفتاح السري (sk_). المطلوب هنا المفتاح العام الذي يبدأ بـ pk_live_.",
+  publishable_key_invalid: "المفتاح العام يبدأ بـ pk_live_ — انسخه كاملاً من لوحة ميسر.",
+  publishable_key_mode_mismatch: "هذا مفتاح تجريبي (pk_test_) والموقع يعمل بالمفتاح الحي. انسخ المفتاح الذي يبدأ بـ pk_live_.",
   invalid_value: "القيمة يجب أن تكون رقماً أكبر من صفر.",
   percent_must_be_below_100: "النسبة أقل من 100 — خصم 100% غير مسموح.",
   value_max_two_decimals: "القيمة بخانتين عشريتين على الأكثر (مثل 9.50).",

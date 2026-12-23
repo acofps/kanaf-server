@@ -122,14 +122,10 @@ export async function refundPayment(paymentId, amountSar) {
 /**
  * خصم بالرمز المحفوظ — KANAF-ORD-0013 §7 (التجديد التلقائي، خلف AUTORENEW_ENABLED).
  *
- * ⚠️ غير مُختبَر على Moyasar الحقيقي (الجلسة بلا وصول إلى المزوّد ولا إلى توثيقه).
- *    ثلاث نقاط يجب التحقق منها في بيئة sk_test_ قبل أي تفعيل:
- *    1) source.type = "token" هو شكل الخصم بالرمز لدى Moyasar،
- *    2) given_id يجعل الطلب آمناً للتكرار (نفس المعرّف = نفس الدفعة، لا دفعة ثانية)،
- *    3) هل يُطلب callback_url أو 3-D Secure لخصم يبدؤه التاجر بلا حضور العميل.
- *    لا يُمرَّر callback_url هنا: ضبط عنوان الرجوع وإعداد المزوّد خارج هذا الأمر (§7).
+ * العقد (docs.moyasar.com، روجع 23 ديسمبر 2026): source.type = "token"، ولا 3-D Secure لرمزٍ حُفظ مع دفعة
+ * حقيقية (save_card) — لا يُستعمل رمز «حفظ فقط». given_id هو معرّف المحاولة، فتكرار الطلب لا يُنشئ دفعة ثانية.
  */
-export async function createTokenPayment({ token, amountHalalas, currency = "SAR", givenId, description, metadata }) {
+export async function createTokenPayment({ token, amountHalalas, currency = "SAR", givenId, description, metadata, callbackUrl }) {
   if (!Number.isInteger(amountHalalas) || amountHalalas <= 0) throw new Error("createTokenPayment: مبلغ غير صالح");
   return moyasarRequest("/payments", {
     method: "POST",
@@ -138,6 +134,7 @@ export async function createTokenPayment({ token, amountHalalas, currency = "SAR
       amount: amountHalalas,
       currency,
       description,
+      ...(callbackUrl ? { callback_url: callbackUrl } : {}), // مطلوب في عقد ميسر، ولا يُزار: الخصم بلا حضور العميل
       source: { type: "token", token },
       ...(metadata ? { metadata } : {}),
     },
