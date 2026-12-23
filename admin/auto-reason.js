@@ -71,6 +71,9 @@ export const AUTO_REASONS = [
   ["PUT",    "/integrations/:service/:key",     "حفظ اعتماد تكامل من اللوحة"],
   ["DELETE", "/integrations/:service/:key",     "حذف اعتماد تكامل من اللوحة"],
   ["POST",   "/integrations/:service/test",     "فحص اتصال تكامل من اللوحة"],
+  ["POST",   "/integrations/qoyod/activate",    "تفعيل ربط الفواتير بقيود من اللوحة"],
+  ["POST",   "/integrations/qoyod/deactivate",  "إيقاف ربط الفواتير بقيود من اللوحة"],
+  ["POST",   "/integrations/qoyod/retry",       "إعادة إرسال الفواتير إلى قيود من اللوحة"],
   // حسابات الإدارة
   ["POST",   "/admin-users/direct",             "إضافة حساب إدارة مباشرة من اللوحة"],
   ["PATCH",  "/admin-users/:id/pages",          "تعديل صفحات حساب إدارة من اللوحة"],

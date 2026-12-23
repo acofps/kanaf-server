@@ -177,6 +177,14 @@ try {
     skip("T15-T19 فحوص النص وعدد الصفحات", "poppler-utils غير مثبّتة");
   }
 
+  /* KANAF-ORD-0056: بيع 00:30 بتوقيت الرياض يحمل تاريخ يومه لا أمس، ورمز QR اللحظة نفسها بالثواني. */
+  const late = await generateInvoicePdf({ taxSettings: TAX, settings: SETTINGS, invoice: baseInvoice({ issuedAt: new Date("2026-08-08T21:30:05.123Z"), periodStart: new Date("2026-08-08T21:30:05.123Z"), periodEnd: new Date("2026-09-07T21:30:05.123Z") }) });
+  ok("T19b وقت QR بالثواني بلا أجزاء", parseTlv(late.qrPayload).timestamp === "2026-08-08T21:30:05Z", parseTlv(late.qrPayload).timestamp);
+  if (HAS_POPPLER) {
+    const lt = textOf(writeTmp("late.pdf", late.pdfBuffer));
+    ok("T19c التاريخ والفترة بتوقيت الرياض", lt.includes("2026-08-09 00:30:05") && lt.includes("2026-09-08") && !lt.includes("2026-08-08"), lt.slice(0, 400));
+  }
+
   /* ---------- 5) الخصم ---------- */
   const disc = await generateInvoicePdf({
     taxSettings: TAX, settings: SETTINGS,

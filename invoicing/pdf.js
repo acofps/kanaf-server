@@ -49,13 +49,18 @@ function sellerBlock(taxSettings, settings) {
 
 function periodLabel(start, end) {
   if (!start || !end) return null;
-  const d = (v) => new Date(v).toISOString().slice(0, 10);
+  const d = (v) => riyadhStamp(new Date(v)).slice(0, 10);
   return `${d(start)} → ${d(end)}`;
 }
 
-/** التاريخ كما يُطبع: ثوانٍ بلا منطقة زمنية، أرقام لاتينية. */
+/* KANAF-ORD-0056: كان المطبوع بتوقيت UTC — متأخراً ثلاث ساعات، فتحمل فاتورة ما بعد منتصف الليل تاريخ أمس.
+   المطبوع بتوقيت الرياض، ورمز QR يحمل اللحظة نفسها بصيغة UTC (Z). */
+const riyadhStamp = (date) => new Date(date.getTime() + 3 * 3600_000).toISOString();
+const qrStamp = (date) => date.toISOString().replace(/\.\d{3}Z$/, "Z");
+
+/** التاريخ كما يُطبع: بتوقيت الرياض، بالثواني، أرقام لاتينية. */
 function stampLabel(date) {
-  return date.toISOString().slice(0, 19).replace("T", " ");
+  return riyadhStamp(date).slice(0, 19).replace("T", " ");
 }
 
 /**
@@ -72,7 +77,7 @@ function stampLabel(date) {
 export async function generateInvoicePdf({ taxSettings, invoice, settings = BILLING_FALLBACK }) {
   const { subtotal, vat, total } = splitVat(invoice.totalSar, settings);
   const vatLabel = formatVatRate(settings.vatRate);
-  const issuedAtIso = invoice.issuedAt.toISOString();
+  const issuedAtIso = qrStamp(invoice.issuedAt);
   const discount = Number(invoice.discountSar || 0);
 
   const qrPayload = buildZatcaQrPayload({
@@ -132,7 +137,7 @@ export async function generateInvoicePdf({ taxSettings, invoice, settings = BILL
 export async function generateCreditNotePdf({ taxSettings, creditNote, settings = BILLING_FALLBACK }) {
   const { subtotal, vat, total } = splitVat(creditNote.totalSar, settings);
   const vatLabel = formatVatRate(settings.vatRate);
-  const issuedAtIso = creditNote.issuedAt.toISOString();
+  const issuedAtIso = qrStamp(creditNote.issuedAt);
 
   const qrPayload = buildZatcaQrPayload({
     sellerName: taxSettings.legalName,

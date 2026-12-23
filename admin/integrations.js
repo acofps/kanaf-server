@@ -4,6 +4,7 @@ import { requireAdminAuth, requirePermission, logAdminAction, fail } from "./mid
 import { INTEGRATIONS, isKnownField } from "../integrations/catalog.js";
 import { encryptionConfigured, encryptSecret, decryptSecret, last4 } from "../integrations/crypto.js";
 import { expectedUnavailable } from "../ops/http-errors.js";
+import { testQoyod, qoyodKey, qoyodOptions, activateQoyod, deactivateQoyod, sweepQoyod, QoyodError } from "../integrations/qoyod.js";
 
 /* ============================================================
    التكاملات — صفحة اعتمادات لا تكامل (KANAF-ORD-0008 §7)
@@ -80,6 +81,7 @@ integrationsRouter.delete("/integrations/:service/:key", requireAdminAuth, requi
     if (!reason) return res.status(400).json({ error: "reason_required" });
     const { rowCount } = await query(`DELETE FROM integration_credentials WHERE service = $1 AND key_name = $2`, [service, key]);
     if (!rowCount) return res.status(404).json({ error: "not_configured" });
+    if (service === "qoyod") await deactivateQoyod(req.admin.id); // بلا مفتاح لا ربط
     await logAdminAction({ adminUserId: req.admin.id, action: "integration_credential_delete",
       entity: "integration_credential", entityId: `${service}.${key}`, reason, ipAddress: req.ip });
     res.json({ ok: true });
@@ -102,6 +104,7 @@ const TESTS = {
     if (!v.access_token || !v.phone_number_id) return { ok: false, error: "missing_fields", need: ["access_token", "phone_number_id"] };
     return http(`https://graph.facebook.com/v19.0/${encodeURIComponent(v.phone_number_id)}?fields=id`, { Authorization: `Bearer ${v.access_token}` });
   },
+  qoyod_accounts: (v) => testQoyod(v.api_key),
   async moyasar_payments(v) {
     if (!v.secret_key) return { ok: false, error: "missing_fields", need: ["secret_key"] };
     return http("https://api.moyasar.com/v1/payments?page=1", { Authorization: basic(v.secret_key, "") });
@@ -131,4 +134,62 @@ integrationsRouter.post("/integrations/:service/test", requireAdminAuth, require
       entity: "integration_credential", entityId: req.params.service, newValue: result, reason, ipAddress: req.ip });
     res.json(result);
   } catch (err) { return fail(res, err, "admin/integrations:test", req); }
+});
+
+/* ============================================================
+   قيود — KANAF-ORD-0056: الحالة، والتفعيل، والإيقاف، وإعادة المحاولة. للمالك وحده.
+   أخطاء قيود المتوقعة 422 برمزها: العطب عند المزوّد أو في الاختيار، لا في الخادم.
+   ============================================================ */
+const qoyodFail = (res, err, at, req) => (err instanceof QoyodError
+  ? res.status(422).json({ error: err.code, detail: err.message }) : fail(res, err, at, req));
+
+integrationsRouter.get("/integrations/qoyod/status", requireAdminAuth, requirePermission(PERM), async (req, res) => {
+  try {
+    const [{ rows: [s] }, { rows: [c] }, { rows: open }] = await Promise.all([
+      query(`SELECT enabled, account_name, inventory_id, account_id, activated_at FROM qoyod_settings`),
+      query(`SELECT count(*) FILTER (WHERE status = 'synced')::int AS synced, count(*) FILTER (WHERE status IN ('pending','processing'))::int AS pending,
+                    count(*) FILTER (WHERE status = 'failed')::int AS failed, count(*) FILTER (WHERE status = 'manual')::int AS manual FROM qoyod_documents`),
+      query(`SELECT document_id, kind, reference, status, last_error, attempts, updated_at FROM qoyod_documents WHERE status <> 'synced' ORDER BY created_at DESC LIMIT 50`),
+    ]);
+    res.json({ settings: s || { enabled: false }, counts: c, open, keyConfigured: Boolean(await qoyodKey()) });
+  } catch (err) { return fail(res, err, "admin/integrations:qoyod-status", req); }
+});
+
+integrationsRouter.get("/integrations/qoyod/options", requireAdminAuth, requirePermission(PERM), async (req, res) => {
+  try {
+    const key = await qoyodKey();
+    if (!key) throw new QoyodError("qoyod_key_missing");
+    res.json(await qoyodOptions(key));
+  } catch (err) { return qoyodFail(res, err, "admin/integrations:qoyod-options", req); }
+});
+
+integrationsRouter.post("/integrations/qoyod/activate", requireAdminAuth, requirePermission(PERM), async (req, res) => {
+  try {
+    const reason = reasonOf(req);
+    if (!reason) return res.status(400).json({ error: "reason_required" });
+    const out = await activateQoyod({ inventoryId: req.body?.inventoryId, accountId: req.body?.accountId, adminId: req.admin.id });
+    await logAdminAction({ adminUserId: req.admin.id, action: "qoyod_activated", entity: "integration_credential", entityId: "qoyod", newValue: out, reason, ipAddress: req.ip });
+    res.json({ ok: true });
+  } catch (err) { return qoyodFail(res, err, "admin/integrations:qoyod-activate", req); }
+});
+
+integrationsRouter.post("/integrations/qoyod/deactivate", requireAdminAuth, requirePermission(PERM), async (req, res) => {
+  try {
+    const reason = reasonOf(req);
+    if (!reason) return res.status(400).json({ error: "reason_required" });
+    await deactivateQoyod(req.admin.id);
+    await logAdminAction({ adminUserId: req.admin.id, action: "qoyod_deactivated", entity: "integration_credential", entityId: "qoyod", reason, ipAddress: req.ip });
+    res.json({ ok: true });
+  } catch (err) { return fail(res, err, "admin/integrations:qoyod-deactivate", req); }
+});
+
+integrationsRouter.post("/integrations/qoyod/retry", requireAdminAuth, requirePermission(PERM), async (req, res) => {
+  try {
+    const reason = reasonOf(req);
+    if (!reason) return res.status(400).json({ error: "reason_required" });
+    await query(`UPDATE qoyod_documents SET status = 'pending', attempts = 0, next_attempt_at = now() - interval '1 second', updated_at = now() WHERE kind = 'invoice' AND status IN ('failed', 'pending')`);
+    const done = await sweepQoyod(10);
+    await logAdminAction({ adminUserId: req.admin.id, action: "qoyod_retry", entity: "integration_credential", entityId: "qoyod", newValue: { done }, reason, ipAddress: req.ip });
+    res.json({ ok: true, done });
+  } catch (err) { return fail(res, err, "admin/integrations:qoyod-retry", req); }
 });

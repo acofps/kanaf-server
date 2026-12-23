@@ -4,6 +4,7 @@ import { verifyPaymentEvent, verifyRefundEvent, providerRefundedTotal, recordHol
 import { generateAndStoreInvoice } from "../invoicing/generate.js";
 import { withDocumentSlot } from "../invoicing/slot.js";
 import { recordRefund, issueCreditNoteDocument, releaseStaleRefundHolds } from "./refund.js";
+import { kickQoyod } from "../integrations/qoyod.js";
 import { activateOrExtendSubscription, markPastDueIfEntitled } from "../billing/subscription.js";
 import { getBillingSettings } from "../billing/config.js";
 import { captureCardAfterPayment } from "../billing/payment-methods.js";
@@ -490,6 +491,7 @@ export async function settlePaymentEvent({ eventType, body, source, webhookEvent
     result.invoiceNumber = await issueInvoiceDocument(result.invoiceId);
     result.documentIssued = Boolean(result.invoiceNumber);
     delete result.needsInvoiceDocument;
+    if (result.invoiceNumber) kickQoyod(result.invoiceId); // KANAF-ORD-0056 — لا يُنتظر ولا يرمي
   }
   /* KANAF-ORD-0013 §7.1: رمز البطاقة (إن طلب التطبيق حفظها) يُحفظ بعد تثبيت المال، في معاملته
      المستقلة، ولا يرمي. خلف AUTORENEW_ENABLED — معطَّل = لا شيء يُحفظ. */
