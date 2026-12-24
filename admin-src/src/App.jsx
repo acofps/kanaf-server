@@ -10,6 +10,7 @@ import { SECTIONS } from "./sections.js";
 
 import Login from "./pages/Login.jsx";
 import Overview from "./pages/Overview.jsx";
+import Visitors from "./pages/Visitors.jsx";
 import Users from "./pages/Users.jsx";
 import Messages from "./pages/Messages.jsx";
 import Content from "./pages/Content.jsx";
@@ -180,6 +181,7 @@ export default function App() {
 
   const Page = {
     overview: Overview,
+    visitors: Visitors,
     users: Users,
     messages: Messages,
     sent: SentMessages,

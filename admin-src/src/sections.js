@@ -1,7 +1,7 @@
 import {
   LayoutDashboard, Users as UsersIcon, Mail, BookOpen, Bell, CreditCard,
   FileText, UserCog, ScrollText, SlidersHorizontal, History, Wallet, Send, ShoppingCart, TicketPercent, Plug, BadgeCheck, Bug, UserMinus, LayoutTemplate, Flag,
-  BarChart3, Undo2, Webhook, ShieldQuestion, ShieldCheck,
+  BarChart3, Radio, Undo2, Webhook, ShieldQuestion, ShieldCheck,
 } from "lucide-react";
 
 /* سجلّ الأقسام: المفتاح والاسم والأيقونة والصلاحيات في موضع واحد. تقرؤه القائمة الجانبية (App.jsx)
@@ -21,6 +21,7 @@ const BILLING_PERMS = BILLING_TABS.map((t) => t.perm);
 
 export const SECTIONS = [
   { key: "overview",     group: "watch", label: "نظرة عامة",     icon: LayoutDashboard,   perms: ["overview:view"] },
+  { key: "visitors",     group: "watch", label: "زوار الموقع",   icon: Radio,             perms: ["overview:view"] }, // KANAF-ORD-0061
   { key: "users",        group: "watch", label: "المستخدمون",     icon: UsersIcon,         perms: ["users:view"] },
   { key: "messages",     group: "watch", label: "الرسائل",        icon: Mail,              perms: ["messages:view"] },
   { key: "sent",         group: "watch", label: "الرسائل المرسلة", icon: Send,              perms: ["notifications:view_sent"] },

@@ -66,6 +66,7 @@
   --crisis-soft: rgba(226, 87, 76, 0.14);
   --crisis-signal: #E2574C; /* الإشارة نفسها — لا تتغيّر */
   --overlay: rgba(28, 22, 38, 0.45);
+  --sec-visitors: #0F766E; --gold-line-solid: #B48B25;
   --sec-tint: 12%;
   --sec-overview: #6758D8; --sec-users: #2C6CBA; --sec-messages: #1C7674; --sec-sent: #1D7A43;
   --sec-content: #9E35D0; --sec-notifications: #BA2C96; --sec-carts: #6D6D1A; --sec-plans: #2B7A1D;
@@ -107,6 +108,7 @@
   --crisis-soft: rgba(226, 87, 76, 0.14);
   --crisis-signal: #E2574C;
   --overlay: rgba(0, 0, 0, 0.6);
+  --sec-visitors: #6FD1C6; --gold-line-solid: #EACD86;
   --sec-tint: 16%;
   --sec-overview: #9990DA; --sec-users: #85A9D6; --sec-messages: #85D6D5; --sec-sent: #85D6A7;
   --sec-content: #BC85D6; --sec-notifications: #D685C2; --sec-carts: #D6D685; --sec-plans: #91D685;
@@ -177,6 +179,21 @@ table.kt tbody tr.kt-on { background: var(--table-on); }
 :root[data-theme="dark"] { --card-shadow: none; }
 /* التدرّج كله أغمق من brand-600 أو يساويه: الأبيض عليه ≥ 5.9:1 في الوضعين. */
 .ov-hero { color: #fff; background-color: #5C4378; background-image: radial-gradient(120% 160% at 0% 0%, #3E2A57 0%, transparent 60%), linear-gradient(260deg, #735890, #4A3466); }
+/* زوار الموقع — KANAF-ORD-0061. الأبيض على التدرّج ≥ 5.4:1. */
+.live { color: #fff; background-color: #0F5E58; background-image: radial-gradient(90% 180% at 100% 0%, #0F766E 0%, transparent 65%), linear-gradient(250deg, #0E5E63, #123F58); }
+.live-ic { width: 66px; height: 66px; border-radius: 22px; display: inline-flex; align-items: center; justify-content: center; background: rgba(255, 255, 255, .14); border: 1px solid rgba(255, 255, 255, .22); }
+.live-dot { width: 10px; height: 10px; border-radius: 10px; background: #6EE7A8; animation: live 2s infinite; }
+@keyframes live { 0% { box-shadow: 0 0 0 0 rgba(110, 231, 168, .6); } 70%, 100% { box-shadow: 0 0 0 10px rgba(110, 231, 168, 0); } }
+.live-side { display: flex; gap: 10px; }
+.live-side > div { min-width: 96px; padding: 10px 14px; border-radius: 16px; background: rgba(8, 32, 40, .28); }
+.live-side dt { font-size: 11px; color: #D9F2EC; } .live-side dd { margin: 2px 0 0; font-size: 22px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
+.live-link { border-radius: 24px; } .live-link .live { transition: transform .15s; } .live-link:hover .live { transform: translateY(-2px); }
+.live-link:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.visit-link { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 14px; border-radius: 12px; background: var(--surface-alt); color: var(--text-muted); font-size: 12px; text-align: right; }
+.visit-link b { color: var(--text); flex: 1; } .visit-link code { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.visit-link:hover { background: var(--accent-soft); } .visit-link:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+@media (max-width: 520px) { .live-side { width: 100%; } .live-side > div { flex: 1; } .live .ov-chip { width: 100%; justify-content: center; } }
+@media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } .live-link .live { transition: none; } .live-link:hover .live { transform: none; } }
 .ov-chip { display: inline-flex; align-items: center; gap: 7px; min-height: 40px; padding: 0 14px; border-radius: 12px; font-size: 12px; font-weight: 700; color: #fff; background: rgba(28, 22, 38, .26); border: 1px solid rgba(255, 255, 255, .22); }
 .ov-chip:hover { background: rgba(28, 22, 38, .42); }
 .ov-grid { display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
