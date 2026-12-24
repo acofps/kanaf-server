@@ -72,6 +72,8 @@ export const api = {
 
   /* ---------- نظرة عامة ---------- */
   overview: () => req("/overview"),
+  visitorsLive: () => req("/visitors/live"),
+  visitors: (period) => req("/visitors", { params: { period } }),
 
   /* ---------- المستخدمون ---------- */
   listUsers: (params) => req("/users", { params }),

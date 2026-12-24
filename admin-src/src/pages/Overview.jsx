@@ -3,6 +3,7 @@ import { Users, CreditCard, Mail, LifeBuoy, AlertTriangle, Activity, Flag, Chevr
 import { api } from "../api.js";
 import { C, can, canAny, sectionTone } from "../theme.js";
 import { Link } from "../router.js";
+import { LiveVisitors } from "./Visitors.jsx";
 import { Card, Spinner, ErrorBar, Empty, useAsync } from "../ui.jsx";
 
 /* ============================================================
@@ -365,6 +366,7 @@ export default function Overview({ me }) {
 
   return (
     <div className="mx-auto" style={{ maxWidth: 1400 }}>
+      <LiveVisitors />
       <Hero me={me} d={d} failed={showRevenue ? Number(rev.failedPayments || 0) : 0} onRefresh={state.reload} busy={state.loading} />
 
       <div className="ov-tiles mb-4">

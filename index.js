@@ -1,5 +1,6 @@
 import { startQoyodSweep } from "./integrations/qoyod.js";
 import { startAutorenewSweep } from "./billing/autorenew.js";
+import { publicVisitRouter, visitsAdminRouter, startVisitsPurge } from "./visits/visits.js";
 import "dotenv/config";
 import express from "express";
 import crypto from "node:crypto";
@@ -964,6 +965,7 @@ app.get("/api/support-info", async (req, res) => {
 
 app.get("/api/health", (req, res) => res.json({ ok: true }));
 /* واجهة الموقع — KANAF-ORD-0022 ب-3: GET /api/public/landing و/api/public/legal، عامتان بلا مصادقة. */
+app.use("/api/public", publicVisitRouter); // KANAF-ORD-0061 — قبل التالي: لكلٍّ حدّه
 app.use("/api/public", publicSiteFrontRouter);
 /* مشغّل المجدول الخارجي المحمي + الجاهزية — KANAF-ORD-0001 R15-14/R15-15/X10.
    معطّل ما لم يُضبط SWEEP_TRIGGER_TOKEN (انظر ops/internal.js). */
@@ -1041,6 +1043,7 @@ app.use("/admin", systemErrorsRouter); // KANAF-ORD-0013 §11 — سجلّ أخ�
 app.use("/admin", sanadReportsAdminRouter); // KANAF-ORD-0042 §2 — بلاغات سند (للمالك)
 app.use("/admin", membersRouter); // KANAF-ORD-0013 §8 — الأعضاء الملغون
 app.use("/admin", messageCatalogRouter); // KANAF-ORD-0013 §9 — محتوى الإشعارات وقوالبها
+app.use("/admin", visitsAdminRouter); // KANAF-ORD-0061 — زوار الموقع (أعداد مجمّعة)
 app.use("/admin", adminAutorenewRouter); // KANAF-ORD-0013 §7.8 — التجديد التلقائي (عرض وإيقاف)
 app.use("/admin", adminRouter);
 
@@ -1199,6 +1202,7 @@ const server = app.listen(PORT, async () => {
   await verifySmtpConnection();
   startQoyodSweep(); // KANAF-ORD-0056 — إعادة محاولة ما لم يكتمل في قيود
   startAutorenewSweep(); // KANAF-ORD-0060 — إشعارات التجديد التلقائي وخصوماته
+  startVisitsPurge(); // KANAF-ORD-0061 — ما مضى عليه 180 يوماً يُحذف
 
   // نفس المنطق للفواتير: الوثيقة الضريبية تُطبع في Chromium، ونشرٌ
   // بلا متصفّح يعني دفعات صحيحة بلا فواتير — وهو عطب لا يظهر إلا
