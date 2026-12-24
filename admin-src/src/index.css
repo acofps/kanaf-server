@@ -66,7 +66,7 @@
   --crisis-soft: rgba(226, 87, 76, 0.14);
   --crisis-signal: #E2574C; /* الإشارة نفسها — لا تتغيّر */
   --overlay: rgba(28, 22, 38, 0.45);
-  --sec-visitors: #0F766E; --gold-line-solid: #B48B25;
+  --sec-visitors: #0F766E; --sec-pixels: #B4461E; --gold-line-solid: #B48B25;
   --sec-tint: 12%;
   --sec-overview: #6758D8; --sec-users: #2C6CBA; --sec-messages: #1C7674; --sec-sent: #1D7A43;
   --sec-content: #9E35D0; --sec-notifications: #BA2C96; --sec-carts: #6D6D1A; --sec-plans: #2B7A1D;
@@ -108,7 +108,7 @@
   --crisis-soft: rgba(226, 87, 76, 0.14);
   --crisis-signal: #E2574C;
   --overlay: rgba(0, 0, 0, 0.6);
-  --sec-visitors: #6FD1C6; --gold-line-solid: #EACD86;
+  --sec-visitors: #6FD1C6; --sec-pixels: #E8A98A; --gold-line-solid: #EACD86;
   --sec-tint: 16%;
   --sec-overview: #9990DA; --sec-users: #85A9D6; --sec-messages: #85D6D5; --sec-sent: #85D6A7;
   --sec-content: #BC85D6; --sec-notifications: #D685C2; --sec-carts: #D6D685; --sec-plans: #91D685;

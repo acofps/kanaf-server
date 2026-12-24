@@ -229,6 +229,10 @@ export const api = {
     req(`/app-settings/${encodeURIComponent(key)}`, { method: "PUT", body: { value } }),
   /* KANAF-ORD-0022 ب-4: «واجهة الموقع» — روابط tanfs.net ونصّاها القانونيان */
   siteFront: () => req("/site-front"),
+  pixels: () => req("/pixels"),
+  savePixel: (platform, v) => req(`/pixels/${platform}`, { method: "PUT", body: v }),
+  deletePixel: (platform) => req(`/pixels/${platform}`, { method: "DELETE" }),
+  savePixelSettings: (purchaseEnabled) => req("/pixels/settings", { method: "PUT", body: { purchaseEnabled } }),
   saveSiteFront: (values) => req("/site-front", { method: "PUT", body: { values } }),
   getBillingSettings: () => req("/billing/settings"),
   saveBillingSettings: (body) => req("/billing/settings", { method: "PUT", body }),
