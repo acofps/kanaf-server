@@ -85,7 +85,7 @@ const countryOf = (k) => (k === "XX" ? ["خارج السعودية (دولة غ�
 function BarList({ rows, meta, empty }) {
   const total = rows.reduce((a, r) => a + r.n, 0); const max = Math.max(...rows.map((r) => r.n), 1);
   if (!total) return <Empty>{empty}</Empty>;
-  const shown = rows.slice(0, 10); const rest = total - shown.reduce((a, r) => a + r.n, 0);
+  const shown = rows.slice(0, 20); const rest = total - shown.reduce((a, r) => a + r.n, 0);
   return (
     <ul className="grid gap-3.5">
       {shown.map((r) => {
@@ -108,7 +108,7 @@ function BarList({ rows, meta, empty }) {
   );
 }
 function Panel({ title, note, children, className = "" }) {
-  return <Card className={className}><h3 className="text-sm font-bold" style={{ color: C.text }}>{title}</h3>{note && <p className="text-[11px] mt-0.5 leading-5" style={{ color: C.textFaint }}>{note}</p>}<div className="mt-4">{children}</div></Card>;
+  return <Card className={`visit-panel ${className}`}><h3 className="text-sm font-bold" style={{ color: C.text }}>{title}</h3>{note && <p className="text-[11px] mt-0.5 leading-5" style={{ color: C.textFaint }}>{note}</p>}<div className="mt-4">{children}</div></Card>;
 }
 
 function niceMax(v) {
@@ -177,7 +177,9 @@ const PERIODS = [["now", "الآن"], ["today", "اليوم"], ["7", "7 أيام
 const hourWord = (h) => { const t = (x) => x % 12 || 12; return `${t(h)}–${t((h + 1) % 24)} ${h < 12 ? "ص" : "م"}`; };
 const dayOf = (iso, o) => new Intl.DateTimeFormat("ar-SA-u-ca-gregory-nu-latn", { timeZone: "UTC", ...o }).format(new Date(`${iso}T00:00:00Z`));
 const shortDay = (iso) => { const [, m, d] = iso.split("-"); return `${Number(d)}/${Number(m)}`; };
-const duration = (s) => (s < 60 ? `${s} ثانية` : `${Math.round(s / 60)} دقيقة`);
+const count = (n, one, two, few, many) => (n === 1 ? one : n === 2 ? two : `${num(n)} ${n % 100 >= 3 && n % 100 <= 10 ? few : n % 100 > 10 ? many : one}`);
+const visitorsWord = (n) => count(n, "زائر", "زائران", "زوار", "زائراً");
+const duration = (s) => (s < 60 ? count(s, "ثانية", "ثانيتان", "ثوانٍ", "ثانية") : count(Math.round(s / 60), "دقيقة", "دقيقتان", "دقائق", "دقيقة"));
 
 export default function Visitors() {
   const [period, setPeriod] = useState("today");
@@ -207,7 +209,7 @@ export default function Visitors() {
         <Tiles label={`مؤشرات ${label}`} items={[
           { key: "v", label: period === "now" ? "يتصفحون الآن" : "الزوار", value: num(d.visitors), icon: Users, tone: "users", hint: Number(period) > 1 && tracked.length > 0 ? `بمعدل ${num(Math.round(trendTotal / tracked.length))} في اليوم` : undefined },
           { key: "h", label: period === "now" ? "ساعة الذروة اليوم" : "ساعة الذروة", value: peak ? hourWord(peak.hour) : "—", icon: Clock, tone: "carts", hint: "بتوقيت السعودية" },
-          { key: "d", label: "أكثر يوم زيارة", value: topDay ? dayOf(topDay.day, { weekday: "long" }) : "—", icon: CalendarDays, tone: "content", hint: topDay ? `${shortDay(topDay.day)} · ${num(topDay.visitors)} زائر، خلال ${d.daily.length} ${d.daily.length > 10 ? "يوماً" : "أيام"}` : undefined },
+          { key: "d", label: "أكثر يوم زيارة", value: topDay ? dayOf(topDay.day, { weekday: "long" }) : "—", icon: CalendarDays, tone: "content", hint: topDay ? `${shortDay(topDay.day)} · ${visitorsWord(topDay.visitors)}، خلال ${d.daily.length} ${d.daily.length > 10 ? "يوماً" : "أيام"}` : undefined },
           { key: "t", label: "متوسط مدة التصفح", value: d.visitors ? duration(d.avgSeconds) : "—", icon: TrendingUp, tone: "messages", hint: "لكل زائر في اليوم" },
           { key: "s", label: "من داخل السعودية", value: pct(inside), icon: MapPin, tone: "sent", hint: `${num(inside)} من ${num(known)}` },
         ]} />
@@ -218,13 +220,12 @@ export default function Visitors() {
             summary={[num(trendTotal), topDay ? `المجموع · العمود الذهبي أكثر يوم` : "المجموع"]} ticks={[shortDay(d.daily[0].day), shortDay(d.daily[Math.floor(d.daily.length / 2)].day), "اليوم"]} />
           <Columns title={`أوقات الذروة — ${period === "now" ? "اليوم" : label}`} testid="visits-hours" color={sec("messages")} best={peak ? peak.hour : -1}
             points={d.hours.map((x) => ({ key: x.hour, v: x.visitors, label: hourWord(x.hour) }))}
-            summary={peak ? [hourWord(peak.hour), `الأكثر ازدحاماً · ${num(peak.visitors)} زائر`] : ["—", "لا زيارات بعد"]} ticks={["12 ص", "6 ص", "12 م", "6 م", "11 م"]} />
+            summary={peak ? [hourWord(peak.hour), `الأكثر ازدحاماً · ${visitorsWord(peak.visitors)}`] : ["—", "لا زيارات بعد"]} ticks={["12 ص", "6 ص", "12 م", "6 م", "11 م"]} />
         </div>
         {d.live.since && d.daily[0].day < d.live.since && <p className="text-[11px] mb-4" style={{ color: C.textFaint }}>بدأ عدّ الزوار يوم {shortDay(d.live.since)}؛ ما قبله لم يكن يُعدّ.</p>}
 
-        <div className="grid gap-4 mb-4 items-start" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(min(100%,320px),1fr))" }}>
+        <div className="visit-cols">
           <Panel title={period === "now" ? "أين هم الآن" : "الصفحات الأكثر فتحاً"} note={period === "now" ? "القسم المفتوح أمام كل زائر في هذه اللحظة." : "عدد مرات فتح كل قسم."}><BarList rows={d.pages} meta={(k) => PAGE[k] || [k, FileText, "settings"]} empty={none} /></Panel>
-          <Panel title="من أين جاؤوا" note="الجهة التي أوصلت الزائر إلى الموقع."><BarList rows={d.source} meta={sourceOf} empty={none} /></Panel>
           <Panel title="داخل السعودية وخارجها">
             {known > 0 && (
               <div className="mb-5">
@@ -237,6 +238,7 @@ export default function Visitors() {
             )}
             <BarList rows={d.country} meta={countryOf} empty={none} />
           </Panel>
+          <Panel title="من أين جاؤوا" note="الجهة التي أوصلت الزائر إلى الموقع."><BarList rows={d.source} meta={sourceOf} empty={none} /></Panel>
           <Panel title="الأجهزة"><BarList rows={d.device} meta={(k) => DEVICE[k] || DEVICE.other} empty={none} /></Panel>
           <Panel title="نظام الجهاز"><BarList rows={d.os} meta={(k) => OS[k] || OS.other} empty={none} /></Panel>
           <Panel title="طريقة الفتح" note="تطبيقا المتجر لا يدخلان في هذه الأعداد."><BarList rows={d.opened} meta={(k) => OPENED[k] || OPENED.browser} empty={none} /></Panel>

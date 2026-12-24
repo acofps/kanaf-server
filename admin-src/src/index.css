@@ -189,8 +189,10 @@ table.kt tbody tr.kt-on { background: var(--table-on); }
 .live-side dt { font-size: 11px; color: #D9F2EC; } .live-side dd { margin: 2px 0 0; font-size: 22px; line-height: 1.2; font-weight: 700; font-variant-numeric: tabular-nums; }
 .live-link { border-radius: 24px; } .live-link .live { transition: transform .15s; } .live-link:hover .live { transform: translateY(-2px); }
 .live-link:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.visit-cols { columns: 3 320px; column-gap: 16px; margin-bottom: 16px; }
+.visit-panel { break-inside: avoid; margin-bottom: 16px; }
 .visit-link { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 0 14px; border-radius: 12px; background: var(--surface-alt); color: var(--text-muted); font-size: 12px; text-align: right; }
-.visit-link b { color: var(--text); flex: 1; } .visit-link code { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.visit-link b { color: var(--text); flex: 1; white-space: nowrap; } .visit-link code { font-size: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .visit-link:hover { background: var(--accent-soft); } .visit-link:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
 @media (max-width: 520px) { .live-side { width: 100%; } .live-side > div { flex: 1; } .live .ov-chip { width: 100%; justify-content: center; } }
 @media (prefers-reduced-motion: reduce) { .live-dot { animation: none; } .live-link .live { transition: none; } .live-link:hover .live { transform: none; } }
