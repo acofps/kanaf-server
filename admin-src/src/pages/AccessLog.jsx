@@ -21,6 +21,7 @@ const ACTION_LABEL = {
   view_sent_messages: "عرض الرسائل المرسلة",
   view_sanad_reports: "عرض بلاغات سند",
   update_site_front: "تعديل واجهة الموقع",
+  update_ad_pixels: "تعديل بكسلات الإعلانات",
   payment_hold_recheck: "إعادة فحص دفعة محجوزة",
   payment_hold_dismiss: "إغلاق دفعة محجوزة",
   update_tax_settings: "تعديل البيانات الضريبية",

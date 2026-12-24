@@ -82,7 +82,7 @@ const ACTION_LABEL = {
   message_definition_edit: "تعديل نص رسالة", message_definition_reset: "إعادة رسالة إلى نصها الأصلي", message_test_sent: "إرسال رسالة تجريبية",
   message_template_create: "إنشاء قالب بريد", message_template_edit: "تعديل قالب بريد", message_template_delete: "حذف قالب بريد",
   payment_hold_dismiss: "إغلاق دفعة محجوزة", payment_hold_recheck: "إعادة فحص دفعة محجوزة", sanad_report_reviewed: "مراجعة بلاغ سند",
-  site_front_updated: "تعديل واجهة الموقع", system_error_cleared: "إزالة خطأ عولج",
+  site_front_updated: "تعديل واجهة الموقع", ad_pixel_updated: "تعديل بكسلات الإعلانات", system_error_cleared: "إزالة خطأ عولج",
   user_avatar_set: "تغيير صورة عضو", user_avatar_delete: "حذف صورة عضو", user_password_set_by_admin: "تعيين كلمة مرور عضو", user_profile_edit: "تعديل بيانات عضو",
   message_replied: "ردّ على رسالة تواصل",
   message_status_changed: "تغيير حالة رسالة تواصل",
